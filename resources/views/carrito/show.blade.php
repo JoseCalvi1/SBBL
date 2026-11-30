@@ -44,6 +44,9 @@
         @if($carrito->productos->count() > 0)
             @php
                 $subtotalProductos = round($carrito->productos->sum(fn($p) => $p->pivot->cantidad * $p->pivot->precio_unitario), 2);
+                $auraDiscountPercent = (int) ($auraDiscountPercent ?? 0);
+                $descuentoAura = $auraDiscountPercent > 0 ? round($subtotalProductos * ($auraDiscountPercent / 100), 2) : 0.0;
+                $subtotalTrasDescuento = max(0, round($subtotalProductos - $descuentoAura, 2));
                 $defaultDelivery = $shopSettings->pickup_enabled ? 'recogida' : 'envio';
             @endphp
 
@@ -149,7 +152,7 @@
                                             @endif
                                             @if($shopSettings->shipping_enabled)
                                                 @php
-                                                    $costEnvio = $shopSettings->calculateShipping($subtotalProductos, 'envio');
+                                                    $costEnvio = $shopSettings->calculateShipping($subtotalTrasDescuento, 'envio');
                                                 @endphp
                                                 <option value="envio" {{ $defaultDelivery === 'envio' ? 'selected' : '' }}>
                                                     Envío a Domicilio ({{ $costEnvio > 0 ? '+' . number_format($costEnvio, 2, ',', '.') . ' €' : '¡GRATIS!' }})
@@ -188,13 +191,19 @@
                                         <span>Subtotal artículos:</span>
                                         <span>{{ number_format($subtotalProductos, 2, ',', '.') }} €</span>
                                     </div>
+                                    @if($auraDiscountPercent > 0)
+                                        <div class="d-flex justify-content-between fw-bold mb-1" style="color: {{ ($auraTier ?? '') === 'oro' ? '#ffd700' : '#7dd3fc' }};">
+                                            <span><i class="fas fa-bolt me-1"></i> Descuento Aura {{ ucfirst($auraTier ?? '') }} (-{{ $auraDiscountPercent }}%):</span>
+                                            <span>-{{ number_format($descuentoAura, 2, ',', '.') }} €</span>
+                                        </div>
+                                    @endif
                                     <div class="d-flex justify-content-between text-white-50 fw-bold mb-2" id="shippingSummaryRow">
                                         <span>Gastos de entrega:</span>
                                         <span id="shippingAmountLabel">0,00 €</span>
                                     </div>
                                     <div class="d-flex justify-content-between font-Oswald align-items-center">
                                         <span class="fs-4 text-white">TOTAL A PAGAR:</span>
-                                        <span class="fs-2" style="color: var(--sbbl-gold);" id="grandTotalLabel">{{ number_format($subtotalProductos, 2, ',', '.') }} €</span>
+                                        <span class="fs-2" style="color: var(--sbbl-gold);" id="grandTotalLabel">{{ number_format($subtotalTrasDescuento, 2, ',', '.') }} €</span>
                                     </div>
                                 </div>
 
@@ -224,8 +233,8 @@
 <script src="https://www.paypal.com/sdk/js?client-id={{ $paypalClientId }}&currency={{ $paypalCurrency }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const subtotal = {{ (float) $carrito->productos->sum(fn($p) => $p->pivot->cantidad * $p->pivot->precio_unitario) }};
-    const shippingCostSetting = {{ (float) $shopSettings->calculateShipping($carrito->productos->sum(fn($p) => $p->pivot->cantidad * $p->pivot->precio_unitario), 'envio') }};
+    const subtotal = {{ (float) $subtotalTrasDescuento }};
+    const shippingCostSetting = {{ (float) $shopSettings->calculateShipping($subtotalTrasDescuento, 'envio') }};
 
     const selectEntrega = document.getElementById('chk_tipo_entrega');
     const addrBox = document.getElementById('shippingAddressFields');

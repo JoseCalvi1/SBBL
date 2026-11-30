@@ -6,6 +6,8 @@
     <title>TV ESTADIO - {{ $event->name }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('css/sbbl-auras.css') }}?v=1">
+    <script src="{{ asset('js/sbbl-auras.js') }}?v=1"></script>
     <style>
         body { background-color: #030712; color: #fff; overflow: hidden; }
         .tv-grid {
@@ -229,6 +231,7 @@
                     return p(a) - p(b);
                 });
 
+                const auraTiers = dataArena.aura_tiers || {};
                 const grid = document.getElementById('tv-matches-grid');
                 if (sorted.length === 0) {
                     grid.innerHTML = `<div class="col-span-2 text-center py-24 text-gray-500 font-mono text-base uppercase tracking-widest">Esperando generación de emparejamientos...</div>`;
@@ -237,6 +240,10 @@
                         const isTeam = m.team1_id != null;
                         const p1 = isTeam ? (m.team1?.name || '---') : (m.player1?.name || m.p1_placeholder || '---');
                         const p2 = isTeam ? (m.team2?.name || '---') : (m.player2?.name || m.p2_placeholder || '---');
+                        const p1Tier = !isTeam && m.player1_id ? (auraTiers[m.player1_id] || null) : null;
+                        const p2Tier = !isTeam && m.player2_id ? (auraTiers[m.player2_id] || null) : null;
+                        const p1Html = (p1Tier && typeof window.sbblAuraNameHtml === 'function') ? window.sbblAuraNameHtml(p1, p1Tier) : p1;
+                        const p2Html = (p2Tier && typeof window.sbblAuraNameHtml === 'function') ? window.sbblAuraNameHtml(p2, p2Tier) : p2;
                         const isComp = m.status === 'completed';
                         const isPlaying = !isComp && m.locked_by;
 
@@ -244,9 +251,13 @@
                         const w1 = isComp && resolvedWinnerId && (isTeam ? resolvedWinnerId == m.team1_id : resolvedWinnerId == m.player1_id);
                         const w2 = isComp && resolvedWinnerId && (isTeam ? resolvedWinnerId == m.team2_id : resolvedWinnerId == m.player2_id);
 
-                        const cardStyle = isPlaying
+                        const hasOro = (p1Tier === 'oro' || p2Tier === 'oro');
+                        const hasPlata = !hasOro && (p1Tier === 'plata' || p2Tier === 'plata');
+                        const auraCardGlow = (!isComp && hasOro) ? 'tv-aura-oro' : ((!isComp && hasPlata) ? 'tv-aura-plata' : '');
+
+                        const cardStyle = (isPlaying
                             ? 'bg-cyan-950/30 border-2 border-cyan-400 match-live'
-                            : (isComp ? 'bg-gray-950/50 border border-gray-800/70 opacity-65' : 'bg-gray-950 border border-gray-800');
+                            : (isComp ? 'bg-gray-950/50 border border-gray-800/70 opacity-65' : 'bg-gray-950 border border-gray-800')) + ' ' + auraCardGlow;
 
                         const statusTag = isPlaying
                             ? `<span class="text-[10px] font-mono font-black bg-cyan-400 text-gray-950 px-2 py-0.5 rounded uppercase">● EN JUEGO</span>`
@@ -259,9 +270,9 @@
                                     ${statusTag}
                                 </div>
                                 <div class="flex justify-between items-center bg-gray-900/95 rounded-lg px-3.5 py-2.5 border border-gray-800">
-                                    <span class="font-black text-sm xl:text-base uppercase truncate max-w-[40%] ${w1 ? 'text-yellow-400' : 'text-white'}">${p1}</span>
+                                    <span class="font-black text-sm xl:text-base uppercase truncate max-w-[40%] ${w1 ? 'text-yellow-400' : 'text-white'}">${p1Html}</span>
                                     <span class="font-mono text-xl xl:text-2xl font-black text-cyan-400 px-2 shrink-0">${m.player1_score} - ${m.player2_score}</span>
-                                    <span class="font-black text-sm xl:text-base uppercase truncate max-w-[40%] text-right ${w2 ? 'text-yellow-400' : 'text-white'}">${p2}</span>
+                                    <span class="font-black text-sm xl:text-base uppercase truncate max-w-[40%] text-right ${w2 ? 'text-yellow-400' : 'text-white'}">${p2Html}</span>
                                 </div>
                             </div>
                         `;
@@ -278,11 +289,18 @@
                     const diffStr = diff > 0 ? `+${diff}` : `${diff}`;
                     const diffColor = diff > 0 ? 'text-emerald-400' : (diff < 0 ? 'text-rose-400' : 'text-gray-500');
                     const h2hTag = pl.h2h_wins > 0 ? `<span class="ml-1 text-[8px] bg-cyan-950 text-cyan-300 border border-cyan-700/60 px-1 py-0.5 rounded font-mono">H2H</span>` : '';
+                    const plNameHtml = (pl.aura_tier && typeof window.sbblAuraNameHtml === 'function')
+                        ? window.sbblAuraNameHtml(pl.name, pl.aura_tier)
+                        : pl.name;
+
+                    const rowGlow = (dispRank <= 3 && pl.aura_tier === 'oro')
+                        ? 'bg-amber-950/30 border-l-2 border-yellow-400'
+                        : ((dispRank <= 3 && pl.aura_tier === 'plata') ? 'bg-sky-950/25 border-l-2 border-sky-300' : (dispRank <= 4 ? 'bg-cyan-950/15' : ''));
 
                     return `
-                        <tr class="${dispRank <= 4 ? 'bg-cyan-950/15' : ''}">
+                        <tr class="${rowGlow}">
                             <td class="py-2.5 pl-2 font-mono font-black text-sm ${dispRank === 1 ? 'text-yellow-400' : (dispRank <= 4 ? 'text-cyan-400' : 'text-gray-500')}">${dispRank}º</td>
-                            <td class="py-2.5 font-bold text-white uppercase truncate max-w-[140px]">${pl.name}${h2hTag}</td>
+                            <td class="py-2.5 font-bold text-white uppercase truncate max-w-[140px]">${plNameHtml}${h2hTag}</td>
                             <td class="py-2.5 text-center font-mono text-xs">
                                 <span class="text-emerald-400 font-bold">${wins}</span><span class="text-gray-600">-</span><span class="text-rose-400 font-bold">${losses}</span>
                             </td>

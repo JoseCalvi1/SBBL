@@ -107,6 +107,9 @@
                 <button class="btn btn-danger fw-bold border-2 border-dark" data-bs-toggle="modal" data-bs-target="#expenseModal">
                     <i class="fas fa-arrow-up me-1"></i> REGISTRAR GASTO
                 </button>
+                <a href="{{ route('admin.treasury.documents') }}" class="btn btn-warning text-dark fw-bold border-2 border-dark">
+                    <i class="fas fa-file-signature me-1"></i> DOCUMENTOS / FACTURAS / DIETAS
+                </a>
                 <a href="{{ route('admin.treasury.export', request()->query()) }}" class="btn btn-info text-dark fw-bold border-2 border-dark">
                     <i class="fas fa-file-csv me-1"></i> EXPORTAR CSV
                 </a>

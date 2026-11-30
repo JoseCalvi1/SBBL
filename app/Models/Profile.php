@@ -66,7 +66,7 @@ class Profile extends Model
 
     public function getFondoUrlAttribute()
     {
-        if ($this->fondo) {
+        if ($this->fondo && !str_starts_with($this->fondo, 'theme:')) {
             if (strpos($this->fondo, 'upload-profiles/') === 0) {
                 return asset('storage/' . $this->fondo);
             }
@@ -75,6 +75,15 @@ class Profile extends Model
         }
 
         return asset('storage/upload-profiles/SBBLFondo.png');
+    }
+
+    public function getProfileThemeAttribute(): string
+    {
+        if ($this->fondo && str_starts_with($this->fondo, 'theme:')) {
+            return substr($this->fondo, 6) ?: 'shonen';
+        }
+
+        return 'shonen';
     }
 
 }

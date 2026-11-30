@@ -296,8 +296,56 @@
                 </form>
             </div>
 
+            {{-- RESUMEN Y RESET SEGURO DE SUSCRIPCIONES --}}
+            <div class="row g-3 mb-4">
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-black border border-secondary text-center">
+                        <div class="text-white-50 small fw-bold">ACTIVAS TOTALES</div>
+                        <div class="font-Oswald fs-2 text-info">{{ $subStats['total_active'] ?? 0 }}</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-black border border-secondary text-center">
+                        <div class="text-white-50 small fw-bold">BRONCE / PLATA / ORO</div>
+                        <div class="font-Oswald fs-3">
+                            <span style="color:#cd7f32;">{{ $subStats['bronce'] ?? 0 }}</span> /
+                            <span style="color:#c0e5fb;">{{ $subStats['plata'] ?? 0 }}</span> /
+                            <span style="color:#ffd700;">{{ $subStats['oro'] ?? 0 }}</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 bg-black border border-secondary text-center">
+                        <div class="text-white-50 small fw-bold">MRR ESTIMADO</div>
+                        <div class="font-Oswald fs-2 text-warning">{{ number_format($subStats['mrr'] ?? 0, 2, ',', '.') }} €</div>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3 d-flex align-items-stretch">
+                    <form action="{{ route('admin.subscriptions.reset') }}" method="POST" class="w-100 p-2 bg-black border border-danger d-flex flex-column justify-content-between" onsubmit="return confirm('¿Seguro que deseas expirar TODAS las suscripciones activas y pendientes actuales? El esquema de BD no se altera y el histórico queda guardado como expirado.');">
+                        @csrf
+                        <div class="form-check small text-white mb-1">
+                            <input class="form-check-input" type="checkbox" name="clear_subtitles" value="1" id="clearSubsSubtitles">
+                            <label class="form-check-label" for="clearSubsSubtitles">Limpiar subtítulos antiguos</label>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-danger font-Oswald w-100">
+                            <i class="fas fa-sync-alt me-1"></i> RESETEAR SUBS ACTUALES
+                        </button>
+                    </form>
+                </div>
+            </div>
+
             {{-- TABLA DE SUSCRIPCIONES --}}
-            <h4 class="font-Oswald text-white mb-3" style="font-size: 2rem;"><i class="fas fa-gem me-2" style="color: var(--shonen-cyan);"></i> GESTIÓN DE SUSCRIPCIONES</h4>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h4 class="font-Oswald text-white mb-0" style="font-size: 2rem;"><i class="fas fa-gem me-2" style="color: var(--shonen-cyan);"></i> GESTIÓN DE SUSCRIPCIONES</h4>
+                <div class="btn-group btn-group-sm">
+                    @foreach(['active' => 'Activas', 'pending' => 'Pendientes', 'canceled' => 'Canceladas', 'expired' => 'Expiradas', 'all' => 'Todas'] as $stKey => $stLabel)
+                        <a href="{{ route('profiles.indexAdmin', ['sub_status' => $stKey]) }}#subs"
+                           class="btn {{ ($subStatus ?? 'active') === $stKey ? 'btn-info fw-bold' : 'btn-outline-secondary text-white' }}">
+                            {{ $stLabel }}
+                        </a>
+                    @endforeach
+                </div>
+            </div>
             <div class="table-responsive">
                 <table class="table table-tactical">
                     <thead>

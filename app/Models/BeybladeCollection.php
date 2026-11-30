@@ -46,5 +46,11 @@ class BeybladeCollection extends Model
             return $this->belongsTo(\App\Models\AssistBlade::class, 'part_id');
         }
 
+        public function partOverBlade()
+        {
+            // Relación específica para Over Blade
+            return $this->belongsTo(\App\Models\OverBlade::class, 'part_id');
+        }
+
 
 }

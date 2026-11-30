@@ -26,6 +26,7 @@ class EventController extends Controller
     const REGION_IMAGES = [
         1 => 'upload-events/andalucia3.webp',
         2 => 'upload-events/madrid3.webp',
+        3 => 'upload-events/catalunya3.jpg',
         4 => 'upload-events/vlc3.webp',
         5 => 'upload-events/galicia3.webp',
         7 => 'upload-events/paisvasco3.webp',
@@ -38,6 +39,7 @@ class EventController extends Controller
         'quedada' => 'Quedada', 'ranking' => 'Ranking', 'rankingplus' => 'Ranking Plus',
         'grancopa' => 'Gran Copa', 'hasbro' => 'Hasbro', 'copalloros' => 'Copa Lloros',
         'copaligera' => 'Copa Ligera', 'copapaypal' => 'Copa Conqueror',
+        'copaespecial1' => 'Copa Solo CX', 'copaespecial2' => 'Copa 3 to 1',
         'crew_battle' => 'Torneo por Equipos',
         'clasificatorio' => 'Clasificatorio',
     ];
@@ -1085,6 +1087,9 @@ private function sendResponse($type, $message, $request, $code = 200)
 
     private function resolveImage($regionId, $beysType): string
     {
+        if ($beysType === 'copaespecial2') {
+            return 'upload-events/copa3to1.jpg';
+        }
         if (isset(self::REGION_IMAGES[$regionId])) {
             return self::REGION_IMAGES[$regionId];
         }

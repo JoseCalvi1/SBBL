@@ -169,7 +169,9 @@
                             @foreach ($filtered as $index =>$blader)
                                 <div class="item {{ $index < 3 ? 'resaltado' : '' }}">
                                     <span class="posicion">{{ $index + 1 }}</span>
-                                    <span class="fw-bold text-white text-truncate fs-5">{{ optional($blader->user)->name ?? 'Usuario Eliminado' }}</span>
+                                    <span class="fw-bold text-white text-truncate fs-5">
+                                        @include('partials.aura-name', ['name' => optional($blader->user)->name ?? 'Usuario Eliminado', 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                    </span>
                                     <span class="text-dim text-truncate">
                                         {{ optional($blader->region)->name ?? '---' }}
                                         @if(optional($blader->province)->name)
@@ -196,7 +198,9 @@
                         @if($limit === 'all' || $index < (int)$limit)
                         <div class="item {{ $index < 3 ? 'resaltado' : '' }}">
                             <span class="posicion">{{ $index + 1 }}</span>
-                            <span class="fw-bold text-white text-truncate fs-5">{{ optional($blader->user)->name ?? 'Usuario Eliminado' }}</span>
+                            <span class="fw-bold text-white text-truncate fs-5">
+                                @include('partials.aura-name', ['name' => optional($blader->user)->name ?? 'Usuario Eliminado', 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                            </span>
                             <span class="text-dim text-truncate">
                                 {{ optional($blader->region)->name ?? '---' }}
                                 @if(optional($blader->province)->name)

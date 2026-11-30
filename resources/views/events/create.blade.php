@@ -137,12 +137,12 @@
 
                                 {{-- Split 1: Septiembre (9), Octubre (10), Noviembre (11) --}}
                                 @if (Auth::user()->hasAnyRole(['admin', 'juez']) || in_array(now()->month, [9, 10, 11]))
-                                    <option value="copaespecial1" {{ old('imagen') == 'copaespecial1' ? 'selected' : '' }}>Copa Split 1</option>
+                                    <option value="copaespecial1" {{ old('imagen') == 'copaespecial1' ? 'selected' : '' }}>Copa Solo CX (Split 1)</option>
                                 @endif
 
                                 {{-- Split 2: Diciembre (12), Enero (1), Febrero (2) --}}
                                 @if (Auth::user()->hasAnyRole(['admin', 'juez']) || in_array(now()->month, [12, 1, 2]))
-                                    <option value="copaespecial2" {{ old('imagen') == 'copaespecial2' ? 'selected' : '' }}>Copa Split 2</option>
+                                    <option value="copaespecial2" {{ old('imagen') == 'copaespecial2' ? 'selected' : '' }}>Copa 3 to 1 (Split 2)</option>
                                 @endif
 
                                 {{-- Split 3: Marzo (3), Abril (4), Mayo (5) --}}
@@ -553,73 +553,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Plantillas automáticas
         if(type === 'copaespecial1') {
-            if(!nameInput.value) nameInput.value = "Gran Copa de Split 1";
+            if(!nameInput.value) nameInput.value = "Copa Solo CX";
             noteInput.value = `<div class="reglamento-box mb-4">
-            <h5 class="text-primary fw-bold mb-4">🏆 REGLAMENTO OFICIAL - COPA SPLIT 1</h5>
-
+            <h5 class="text-primary fw-bold mb-4">🏆 REGLAMENTO OFICIAL - COPA SOLO CX (SPLIT 1)</h5>
             <div class="mb-3">
                 <h6 class="fw-bold mb-1">1. Formato de Torneo</h6>
-                <p>[Ej: Suizo + Corte a Top 8]</p>
+                <p>Suizo + Corte a Top 8 (piezas Custom Line CX).</p>
             </div>
-
             <div class="mb-3">
                 <h6 class="fw-bold mb-1">2. Normativa</h6>
-                <p>Se aplicará el reglamento oficial vigente de la SBBL/FEBB.</p>
-            </div>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">3. Puntuación</h6>
-                <p>[Detallar puntos otorgados para el ranking del Split 1].</p>
-            </div>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">4. Restricciones</h6>
-                <p>[Especificar si hay combos o piezas limitadas en esta fase].</p>
-            </div>
-
-            <div class="mb-4">
-                <h6 class="fw-bold mb-1">5. Estadios</h6>
-                <p>[Indicar estadios permitidos para este evento].</p>
-            </div>
-
-            <div class="alert alert-warning small py-2 mb-0">
-                <strong>* Nota:</strong> El cierre de inscripciones se realizará 24 horas antes del torneo.
+                <p>Se aplicará el reglamento oficial vigente de la SBBL.</p>
             </div>
         </div>`;
 
         } else if (type === 'copaespecial2') {
-            if(!nameInput.value) nameInput.value = "Gran Copa de Split 2";
+            if(!nameInput.value) nameInput.value = "Copa 3 to 1";
             noteInput.value = `<div class="reglamento-box mb-4">
-            <h5 class="text-primary fw-bold mb-4">🏆 REGLAMENTO OFICIAL - COPA SPLIT 2</h5>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">1. Formato de Torneo</h6>
-                <p>[Ej: Grupos + Eliminatoria Doble]</p>
-            </div>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">2. Normativa</h6>
-                <p>Se aplicará el reglamento oficial vigente de la SBBL/FEBB.</p>
-            </div>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">3. Puntuación</h6>
-                <p>[Detallar puntos otorgados para el ranking del Split 2].</p>
-            </div>
-
-            <div class="mb-3">
-                <h6 class="fw-bold mb-1">4. Restricciones</h6>
-                <p>[Especificar si hay combos o piezas limitadas en esta fase].</p>
-            </div>
-
-            <div class="mb-4">
-                <h6 class="fw-bold mb-1">5. Estadios</h6>
-                <p>[Indicar estadios permitidos para este evento].</p>
-            </div>
-
-            <div class="alert alert-warning small py-2 mb-0">
-                <strong>* Nota:</strong> El cierre de inscripciones se realizará 24 horas antes del torneo.
-            </div>
+            <h5 class="text-warning fw-bold mb-3">🏆 REGLAMENTO OFICIAL — COPA 3 TO 1 (SPLIT 2)</h5>
+            <p class="mb-3">Presenta hasta tres Beys sin repetir piezas, muéstralos a tu rival, elige uno en secreto y juega con él toda la partida hasta llegar a 4 puntos.</p>
+            <p class="mb-3">
+                <a href="{{ route('inicio.copa3to1') }}" target="_blank" class="btn btn-warning text-dark fw-bold">
+                    📖 Abrir Reglamento Interactivo y Simulador Copa 3 to 1
+                </a>
+            </p>
         </div>`;
 
         } else if (type === 'copaespecial3') {
@@ -650,10 +606,6 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="mb-4">
                 <h6 class="fw-bold mb-1">5. Clasificación</h6>
                 <p>[Detallar si este split otorga pases directos a la Gran Copa].</p>
-            </div>
-
-            <div class="alert alert-warning small py-2 mb-0">
-                <strong>* Nota:</strong> El cierre de inscripciones se realizará 24 horas antes del torneo.
             </div>
         </div>`;
         } else if (type === 'copaespecial4') {

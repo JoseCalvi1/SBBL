@@ -422,6 +422,7 @@
                             <option value="ranking" {{ $tipoEvento == 'ranking' ? 'selected' : '' }}>Ranking Oficial</option>
                             <option value="quedada" {{ $tipoEvento == 'quedada' ? 'selected' : '' }}>Quedadas</option>
                             <option value="copaespecial1" {{ $tipoEvento == 'copaespecial1' ? 'selected' : '' }}>Copa Solo CX</option>
+                            <option value="copaespecial2" {{ $tipoEvento == 'copaespecial2' ? 'selected' : '' }}>Copa 3 to 1</option>
                             <option value="crew_battle" {{ $tipoEvento == 'crew_battle' ? 'selected' : '' }}>Torneos de Equipos</option>
                             <option value="hasbro" {{ $tipoEvento == 'hasbro' ? 'selected' : '' }}>Hasbro</option>
                         </select>
@@ -1142,42 +1143,55 @@
                  MÓDULO 06: CARA A CARA ENTRE JUGADORES (PLAYER VS PLAYER H2H)
                  ==================================================================== --}}
             <div id="main-tab-h2h" class="{{ $activeTabInitial === 'h2h' ? '' : 'd-none' }}">
-                <div class="lab-card p-3 p-md-4 mb-4">
-                    <div class="border-bottom border-secondary pb-2 mb-3">
-                        <h4 class="font-Oswald text-warning m-0">CARA A CARA HISTÓRICO (JUGADOR VS JUGADOR)</h4>
-                        <p class="text-secondary small mb-0">
-                            Compara el historial directo entre dos Bladers en torneos oficiales, sus marcadores, lances ganados y el Replay de sus enfrentamientos.
+                @if(!empty($canAccessBeyLabPro))
+                    <div class="lab-card p-3 p-md-4 mb-4">
+                        <div class="border-bottom border-secondary pb-2 mb-3">
+                            <h4 class="font-Oswald text-warning m-0">CARA A CARA HISTÓRICO (JUGADOR VS JUGADOR)</h4>
+                            <p class="text-secondary small mb-0">
+                                Compara el historial directo entre dos Bladers en torneos oficiales, sus marcadores, lances ganados y el Replay de sus enfrentamientos.
+                            </p>
+                        </div>
+
+                        <div class="row g-3 align-items-end">
+                            <div class="col-md-5">
+                                <label class="filter-label text-info">BLADER 01</label>
+                                <select id="h2h_player_1" class="form-select bg-black text-white border-secondary font-Oswald fs-6">
+                                    <option value="">Selecciona Blader 1...</option>
+                                    @foreach($playersList as $pl)
+                                        <option value="{{ $pl->id }}" {{ Auth::id() == $pl->id ? 'selected' : '' }}>{{ $pl->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="filter-label text-danger">BLADER 02 (RIVAL)</label>
+                                <select id="h2h_player_2" class="form-select bg-black text-white border-secondary font-Oswald fs-6">
+                                    <option value="">Selecciona Blader 2...</option>
+                                    @foreach($playersList as $pl)
+                                        <option value="{{ $pl->id }}">{{ $pl->name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="button" onclick="ejecutarComparativaH2H()" class="btn btn-warning w-100 font-Oswald fw-bold rounded-0 py-2">
+                                    COMPARAR H2H
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="h2hResultsContainer" class="d-none"></div>
+                @else
+                    <div class="lab-card p-5 text-center border border-info">
+                        <i class="fas fa-lock fa-3x text-info mb-3"></i>
+                        <h4 class="font-Oswald text-white fs-2 mb-2">CARA A CARA (H2H) — EXCLUSIVO AURA PLATA+</h4>
+                        <p class="text-secondary fw-bold mx-auto mb-4" style="max-width: 560px;">
+                            Compara el historial directo entre cualquier par de Bladers, sus marcadores exactos, combos enfrentados y el replay de cada batalla apoyando a la SBBL desde Aura Plata.
                         </p>
+                        <a href="{{ route('planes.index') }}" class="btn-shonen btn-shonen-warning">
+                            <span><i class="fas fa-bolt me-2"></i> DESBLOQUEAR CON AURA PLATA</span>
+                        </a>
                     </div>
-
-                    <div class="row g-3 align-items-end">
-                        <div class="col-md-5">
-                            <label class="filter-label text-info">BLADER 01</label>
-                            <select id="h2h_player_1" class="form-select bg-black text-white border-secondary font-Oswald fs-6">
-                                <option value="">Selecciona Blader 1...</option>
-                                @foreach($playersList as $pl)
-                                    <option value="{{ $pl->id }}" {{ Auth::id() == $pl->id ? 'selected' : '' }}>{{ $pl->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-5">
-                            <label class="filter-label text-danger">BLADER 02 (RIVAL)</label>
-                            <select id="h2h_player_2" class="form-select bg-black text-white border-secondary font-Oswald fs-6">
-                                <option value="">Selecciona Blader 2...</option>
-                                @foreach($playersList as $pl)
-                                    <option value="{{ $pl->id }}">{{ $pl->name }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <button type="button" onclick="ejecutarComparativaH2H()" class="btn btn-warning w-100 font-Oswald fw-bold rounded-0 py-2">
-                                COMPARAR H2H
-                            </button>
-                        </div>
-                    </div>
-                </div>
-
-                <div id="h2hResultsContainer" class="d-none"></div>
+                @endif
             </div>
 
         </div>
@@ -1195,9 +1209,22 @@
                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body p-4">
-                <div style="height: 300px;">
-                    <canvas id="chartComboTrendCanvas"></canvas>
-                </div>
+                @if(!empty($canAccessBeyLabPro))
+                    <div style="height: 300px;">
+                        <canvas id="chartComboTrendCanvas"></canvas>
+                    </div>
+                @else
+                    <div class="text-center py-4">
+                        <i class="fas fa-chart-line fa-3x text-warning mb-3"></i>
+                        <h5 class="font-Oswald text-white fs-3 mb-2">TENDENCIAS DE COMBOS — EXCLUSIVO AURA PLATA+</h5>
+                        <p class="text-secondary fw-bold mb-4">
+                            Analiza la evolución mensual del Win Rate y volumen de uso de cada combo a lo largo de la temporada con Aura Plata o Aura Oro.
+                        </p>
+                        <a href="{{ route('planes.index') }}" class="btn-shonen btn-shonen-warning">
+                            <span><i class="fas fa-bolt me-2"></i> VER PLANES AURA SBBL</span>
+                        </a>
+                    </div>
+                @endif
             </div>
         </div>
     </div>
@@ -1281,10 +1308,12 @@
     window.SBBL_CONFIG = Object.assign(window.SBBL_CONFIG || {}, {
         csrfToken: @json(csrf_token()),
         activeTabInitial: @json($activeTabInitial),
+        canAccessBeyLabPro: @json(!empty($canAccessBeyLabPro)),
         routes: {
             labAnalyze: @json(route('stats.lab.analyze')),
             comboTrend: @json(route('stats.combo.trend')),
-            playerH2h: @json(route('stats.player.h2h'))
+            playerH2h: @json(route('stats.player.h2h')),
+            planes: @json(route('planes.index'))
         }
     });
 </script>

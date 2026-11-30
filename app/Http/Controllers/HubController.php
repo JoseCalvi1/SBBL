@@ -596,9 +596,14 @@ class HubController extends Controller
             ];
         }
 
+        $auraTier = $profile->user
+            ? app(\App\Services\Subscription\SubscriptionService::class)->getActiveTier($profile->user)
+            : null;
+
         return response()->json([
             'id'                => $id,
             'nombre'            => $profile->user ? $profile->user->name : 'Desconocido',
+            'aura_tier'         => $auraTier,
             'region'            => $profile->region ? $profile->region->name : '---',
             'puntos_x3'         => $puntos,
             'equipo_nombre'     => $team ? $team->name : 'Ninguno',
@@ -648,12 +653,18 @@ class HubController extends Controller
     {
         $limit = $request->get('limit', 100);
 
-        // Buscamos los perfiles que tengan puntos, ordenados de mayor a menor
         $ranking = \App\Models\Profile::with(['user', 'region'])
             ->where('points_x3', '>', 0)
             ->orderBy('points_x3', 'DESC')
             ->limit($limit)
             ->get();
+
+        $tiersMap = app(\App\Services\Subscription\SubscriptionService::class)
+            ->getActiveTiersByUserIds($ranking->pluck('user_id')->all());
+
+        $ranking->each(function ($row) use ($tiersMap) {
+            $row->aura_tier = $tiersMap[$row->user_id] ?? null;
+        });
 
         return response()->json($ranking);
     }

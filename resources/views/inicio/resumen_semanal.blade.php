@@ -213,7 +213,12 @@
                                 @endphp
 
                                 <li class="winner-item {{ $clase }}">
-                                    <span><span class="medal-icon">{{ $icono }}</span> <span class="text-truncate">{{ $p->user_name }}</span></span>
+                                    <span>
+                                        <span class="medal-icon">{{ $icono }}</span>
+                                        <span class="text-truncate">
+                                            @include('partials.aura-name', ['name' => $p->user_name, 'tier' => $activeTiersMap[$p->user_id] ?? null])
+                                        </span>
+                                    </span>
                                 </li>
                             @empty
                                 <li class="text-white small fw-bold text-center mt-3 border border-dark p-2 bg-dark" style="border-width: 2px !important;">Pendiente de procesar.</li>

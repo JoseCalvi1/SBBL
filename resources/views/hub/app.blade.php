@@ -16,6 +16,8 @@
     
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('css/sbbl-auras.css') }}?v=1">
+    <script src="{{ asset('js/sbbl-auras.js') }}?v=1"></script>
 
     <!-- LIBRERÍA TOM SELECT PARA BUSCADOR EN SELECTS -->
 <link href="https://cdn.jsdelivr.net/npm/tom-select@2.2.2/dist/css/tom-select.css" rel="stylesheet">
@@ -132,6 +134,7 @@
                         <option value="ranking">RANKING</option>
                         <option value="quedada">QUEDADAS</option>
                         <option value="copaespecial1">COPA SOLO CX</option>
+                        <option value="copaespecial2">COPA 3 TO 1</option>
                         <option value="crew_battle">TORNEOS DE EQUIPOS</option>
                         <option value="clasificatorio">🏆 CLASIFICATORIOS</option>
                         @if(Auth::check() && Auth::user()->hasAnyRole(['admin', 'juez', 'arbitro', 'revisor']))

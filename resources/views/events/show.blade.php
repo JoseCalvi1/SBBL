@@ -309,6 +309,10 @@
                             <a href="https://sbbl.es/blog/reglamento-s3-v1" target="_blank" class="btn-shonen btn-shonen-info text-center w-100" style="padding: 10px;">
                                 <span><i class="fas fa-book me-1"></i> REGLAMENTO OFICIAL</span>
                             </a>
+                        @elseif($event->beys === 'copaespecial2')
+                            <a href="{{ route('inicio.copa3to1') }}" target="_blank" class="btn-shonen btn-shonen-warning text-center w-100" style="padding: 10px;">
+                                <span><i class="fas fa-book-open me-1"></i> REGLAMENTO COPA 3 TO 1</span>
+                            </a>
                         @endif
                         @if ($event->iframe)
                             <a href="{{ $event->iframe }}" target="_blank" class="btn-shonen text-center w-100" style="background: var(--shonen-red); color: #fff; padding: 10px;">

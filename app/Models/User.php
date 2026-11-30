@@ -111,12 +111,35 @@ class User extends Authenticatable
     {
         return $this->hasOne(Subscription::class)
                     ->where('status', 'active')
-                    ->where('ended_at', '>=', now()); // solo activas
+                    ->where(function ($q) {
+                        $q->whereNull('ended_at')->orWhere('ended_at', '>=', now());
+                    })
+                    ->orderByDesc('ended_at');
     }
 
     public function hasPlan($slug)
     {
-        return $this->activeSubscription && $this->activeSubscription->plan->slug === $slug;
+        return $this->subscriptionTier() === strtolower((string) $slug);
+    }
+
+    public function subscriptionTier(): ?string
+    {
+        return app(\App\Services\Subscription\SubscriptionService::class)->getActiveTier($this);
+    }
+
+    public function subscriptionRank(): int
+    {
+        return app(\App\Services\Subscription\SubscriptionService::class)->getTierRank($this);
+    }
+
+    public function hasSubscriptionAtLeast(string $tier): bool
+    {
+        return app(\App\Services\Subscription\SubscriptionService::class)->hasAtLeast($this, $tier);
+    }
+
+    public function auraMeta(): array
+    {
+        return app(\App\Services\Subscription\SubscriptionService::class)->getAuraMeta($this->subscriptionTier());
     }
 
     public function tickets()

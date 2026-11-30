@@ -20,6 +20,11 @@ class TreasuryController extends Controller
         $this->treasuryService = $treasuryService;
     }
 
+    public function documents()
+    {
+        return view('admin.treasury.documents');
+    }
+
     public function index(Request $request)
     {
         $period = $request->input('period', 'active'); // active | archived | all

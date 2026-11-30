@@ -3,121 +3,45 @@
 namespace App\Http\Controllers;
 
 use App\Models\Plan;
-use Illuminate\Http\Request;
+use App\Services\Payment\PayPalService;
+use App\Services\Subscription\SubscriptionService;
+use Illuminate\Support\Facades\Auth;
 
 class PlanController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function index()
+    public function index(SubscriptionService $subscriptionService, PayPalService $paypalService)
     {
-        $plans = Plan::all()->map(function($plan) {
-            switch($plan->slug) {
-                case 'bronce':
-                    $plan->features = [
-                        'Nombre destacado en color bronce',
-                        'Subtítulo personal (10 opciones)',
-                        'Copas de torneos ganados',
-                        'Rol exclusivo en Discord',
-                        'Recolor de avatares',
-                        'Marcos y fondos exclusivos'
-                    ];
-                    break;
-                case 'plata':
-                    $plan->features = [
-                        'Todo lo del Nivel 1',
-                        'Nombre destacado en color plata azulado',
-                        'Subtítulo personal (15 opciones)',
-                        'Copas de torneos ganados y especiales',
-                        'Prioridad en la revisión de un torneo',
-                        'Chat privado en Discord',
-                        'Emote para Discord/Twitch'
-                    ];
-                    break;
-                case 'oro':
-                    $plan->features = [
-                        'Todo lo del Nivel 2',
-                        'Nombre destacado en color oro',
-                        'Subtítulo personal abierto',
-                        'Prioridad en la revisión de dos torneos',
-                        'Invitación a una BeyTalk',
-                        'Avatar, marco y perfil personalizado'
-                    ];
-                    break;
-            }
-            return $plan;
-        });
+        $orderMap = ['bronce' => 1, 'plata' => 2, 'oro' => 3];
 
-        return view('planes.index', compact('plans'));
-    }
+        $plans = Plan::all()
+            ->sortBy(fn($p) => $orderMap[strtolower((string) $p->slug)] ?? 99)
+            ->values()
+            ->map(function ($plan) use ($subscriptionService) {
+                $plan->features = $subscriptionService->getPlanFeatures((string) $plan->slug);
+                return $plan;
+            });
 
+        $user = Auth::user();
+        $currentTier = $user ? $subscriptionService->getActiveTier($user) : null;
+        $currentSub = $user ? $subscriptionService->getActiveSubscription($user) : null;
+        $supportersHall = $subscriptionService->getSupportersHall();
+        $paypalClientId = $paypalService->getClientId();
 
-    /**
-     * Show the form for creating a new resource.
-     *
-     * @return \Illuminate\Http\Response
-     */
-    public function create()
-    {
-        //
-    }
+        $previewProfile = [
+            'name'      => $user ? $user->name : 'BLADER SBBL',
+            'avatar'    => ($user && $user->profile) ? $user->profile->avatar_url : asset('storage/upload-profiles/Base/DranDagger.webp'),
+            'region'    => ($user && $user->profile && $user->profile->region) ? $user->profile->region->name : 'España',
+            'subtitulo' => ($user && $user->profile && $user->profile->subtitulo) ? $user->profile->subtitulo : 'Maestro del Estadio X',
+            'points'    => ($user && $user->profile) ? (int) $user->profile->points_x3 : 48,
+        ];
 
-    /**
-     * Store a newly created resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @return \Illuminate\Http\Response
-     */
-    public function store(Request $request)
-    {
-        //
-    }
-
-    /**
-     * Display the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function show($id)
-    {
-        //
-    }
-
-    /**
-     * Show the form for editing the specified resource.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function edit($id)
-    {
-        //
-    }
-
-    /**
-     * Update the specified resource in storage.
-     *
-     * @param  \Illuminate\Http\Request  $request
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function update(Request $request, $id)
-    {
-        //
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
-     */
-    public function destroy($id)
-    {
-        //
+        return view('planes.index', compact(
+            'plans',
+            'currentTier',
+            'currentSub',
+            'supportersHall',
+            'paypalClientId',
+            'previewProfile'
+        ));
     }
 }

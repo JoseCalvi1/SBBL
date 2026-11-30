@@ -201,7 +201,9 @@
                     @forelse($data[$nombre] as $index => $jugador)
                         <div class="item {{ $index < 3 ? 'resaltado' : '' }}">
                             <span class="posicion">#{{ $index + 1 }}</span>
-                            <span class="jugador-name text-truncate">{{ $jugador->name }}</span>
+                            <span class="jugador-name text-truncate">
+                                @include('partials.aura-name', ['name' => $jugador->name, 'tier' => $activeTiersMap[$jugador->id] ?? null])
+                            </span>
                             <span class="puntos">{{ $jugador->total_puntos }}<small>PTS</small></span>
                         </div>
                     @empty

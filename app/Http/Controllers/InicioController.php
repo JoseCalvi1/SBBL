@@ -174,10 +174,15 @@ class InicioController extends Controller
             ->take(3)
             ->get();
 
+        $homeUserIds = $bladers->pluck('user_id')->filter()->values()->all();
+        if ($bestUserProfile) {
+            $homeUserIds[] = (int) $bestUserProfile->id;
+        }
+        $activeTiersMap = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($homeUserIds);
 
     return view('inicio.index', compact(
         'usuarios', 'bladers', 'stamina', 'nuevos', 'antiguos', 'bestUserProfile',
-        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles'
+        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles', 'activeTiersMap'
     ));
     }
 
@@ -312,6 +317,16 @@ class InicioController extends Controller
         return view('inicio.privacy');
     }
 
+    public function legal()
+    {
+        return view('inicio.legal');
+    }
+
+    public function copa3to1()
+    {
+        return view('inicio.copa_3to1');
+    }
+
     /**
      * Display a listing of the resource.
      *
@@ -324,7 +339,7 @@ class InicioController extends Controller
 
     public function suscriptions()
     {
-        return view('inicio.subscriptions');
+        return redirect()->route('planes.index', [], 301);
     }
 
     public function dashboard()
@@ -535,13 +550,17 @@ class InicioController extends Controller
         // Participantes con puesto 1, 2 o 3 en esos eventos
         $eventos_ids = $eventos->pluck('id');
 
-        $participantes = DB::table('assist_user_event')
+        $participantesRaw = DB::table('assist_user_event')
             ->whereIn('event_id', $eventos_ids)
             ->whereIn('puesto', ['primero', 'segundo', 'tercero'])
             ->join('users', 'assist_user_event.user_id', '=', 'users.id')
-            ->select('assist_user_event.event_id', 'users.name as user_name', 'assist_user_event.puesto')
-            ->get()
-            ->groupBy('event_id');
+            ->select('assist_user_event.event_id', 'users.id as user_id', 'users.name as user_name', 'assist_user_event.puesto')
+            ->get();
+
+        $activeTiersMap = app(\App\Services\Subscription\SubscriptionService::class)
+            ->getActiveTiersByUserIds($participantesRaw->pluck('user_id')->all());
+
+        $participantes = $participantesRaw->groupBy('event_id');
 
         // Duelos en los últimos 7 días
         $duelos = DB::table('versus')
@@ -559,7 +578,7 @@ class InicioController extends Controller
             ->select('teams_versus.*', 't1.name as team1_name', 't2.name as team2_name')
             ->get();
 
-        return view('inicio.resumen_semanal', compact('eventos', 'participantes', 'duelos', 'duelosEquipo'));
+        return view('inicio.resumen_semanal', compact('eventos', 'participantes', 'duelos', 'duelosEquipo', 'activeTiersMap'));
     }
 
 
@@ -663,19 +682,6 @@ class InicioController extends Controller
                         ELSE 1
                     END AS puntos_ranking
                 FROM profiles
-            ),
-            FidelidadPoints AS (
-                SELECT user_id,
-                    MAX(CASE
-                        WHEN plan_id = 3 THEN 3
-                        WHEN plan_id = 2 THEN 2
-                        WHEN plan_id = 1 THEN 1
-                        ELSE 0
-                    END) AS puntos_fidelidad
-                FROM subscriptions
-                WHERE status = 'active'
-                  AND (period = 'annual' OR (period = 'monthly' AND started_at <= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)))
-                GROUP BY user_id
             )
             SELECT
                 ROW_NUMBER() OVER (
@@ -683,7 +689,7 @@ class InicioController extends Controller
                         COALESCE(ca.copas_inscritas, 0) DESC,
                         -- Si tiene 4 copas o más, el comodín no aplica para desempatar
                         CASE WHEN COALESCE(ca.copas_inscritas, 0) >= 4 THEN 0 ELSE COALESCE(ca.jugo_stock, 0) END DESC,
-                        (COALESCE(ca.puntos_campeon, 0) + COALESCE(fp.puntos_fidelidad, 0) + COALESCE(rp.puntos_ranking, 1)) DESC
+                        (COALESCE(ca.puntos_campeon, 0) + COALESCE(rp.puntos_ranking, 1)) DESC
                 ) AS posicion,
                 u.id AS raw_id,
                 CONCAT('#', LPAD(u.id, 4, '0')) AS id_formateado,
@@ -696,14 +702,13 @@ class InicioController extends Controller
                     WHEN COALESCE(ca.copas_inscritas, 0) = 2  THEN 'Grupo C'
                     WHEN COALESCE(ca.copas_inscritas, 0) = 1  THEN 'Grupo D'
                 END AS grupo_prioridad,
-                (COALESCE(ca.puntos_campeon, 0) + COALESCE(fp.puntos_fidelidad, 0) + COALESCE(rp.puntos_ranking, 1)) AS total_desempate,
+                (COALESCE(ca.puntos_campeon, 0) + COALESCE(rp.puntos_ranking, 1)) AS total_desempate,
                 COALESCE(ca.puntos_campeon, 0) AS pt_campeon,
-                COALESCE(fp.puntos_fidelidad, 0) AS pt_fidelidad,
+                0 AS pt_fidelidad,
                 COALESCE(rp.puntos_ranking, 1) AS pt_ranking
             FROM users u
             JOIN CupAggregates ca ON u.id = ca.user_id
             LEFT JOIN RankingPoints rp ON u.id = rp.user_id
-            LEFT JOIN FidelidadPoints fp ON u.id = fp.user_id
             ORDER BY
                 copas_inscritas DESC,
                 -- Replicamos la misma lógica en el ORDER BY final

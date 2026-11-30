@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Subscription;
 use App\Models\Plan;
-use App\Models\TreasuryLog;
+use App\Services\Payment\PayPalService;
+use App\Services\Payment\TreasuryService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Http;
@@ -14,142 +16,145 @@ use Carbon\Carbon;
 
 class PayPalController extends Controller
 {
+    protected PayPalService $paypalService;
+    protected TreasuryService $treasuryService;
+    protected SubscriptionService $subscriptionService;
+
+    public function __construct(
+        PayPalService $paypalService,
+        TreasuryService $treasuryService,
+        SubscriptionService $subscriptionService
+    ) {
+        $this->paypalService = $paypalService;
+        $this->treasuryService = $treasuryService;
+        $this->subscriptionService = $subscriptionService;
+    }
+
     public function confirm(Request $request)
     {
         $request->validate([
-            'subscription_id' => 'required|string',
-            'plan_slug' => 'required|string',
-            'period' => 'required|in:monthly,annual'
+            'subscription_id' => 'required|string|max:128',
+            'plan_slug' => 'required|string|in:bronce,plata,oro',
+            'period' => 'required|in:monthly,annual',
         ]);
 
         try {
-            // 1️⃣ Verificar usuario
+            // 1. Verificar usuario
             $user = $request->user();
             if (!$user) {
                 return response()->json(['success' => false, 'message' => 'Usuario no autenticado'], 401);
             }
 
-            // 2️⃣ Verificar plan
+            // 2. Verificar plan
             $plan = Plan::where('slug', $request->plan_slug)->first();
             if (!$plan) {
                 return response()->json(['success' => false, 'message' => 'Plan no encontrado'], 404);
             }
 
-            // 3️⃣ Validar suscripción en PayPal
-            $accessToken = $this->getPayPalAccessToken();
-            $base = config('paypal.mode') === 'sandbox'
-                ? 'https://api-m.sandbox.paypal.com'
-                : 'https://api-m.paypal.com';
+            // 3. Validar suscripción en PayPal usando PayPalService unificado
+            $accessToken = $this->paypalService->getAccessToken();
+            $verifySsl = app()->environment('production')
+                ? true
+                : ((bool) config('paypal.validate_ssl', true) && !app()->environment('local'));
 
-            $resp = Http::withToken($accessToken)
-                ->get($base . '/v1/billing/subscriptions/' . $request->subscription_id);
+            $resp = Http::withOptions(['verify' => $verifySsl])
+                ->withToken($accessToken)
+                ->timeout(25)
+                ->get($this->paypalService->getBaseUrl() . '/v1/billing/subscriptions/' . urlencode($request->subscription_id));
 
             if (!$resp->ok()) {
                 Log::error('Error al verificar suscripción en PayPal', [
-                    'user_id' => $user->id,
-                    'plan_slug' => $plan->slug,
+                    'user_id'         => $user->id,
+                    'plan_slug'       => $plan->slug,
                     'subscription_id' => $request->subscription_id,
-                    'status_code' => $resp->status()
+                    'status_code'     => $resp->status(),
                 ]);
-                return response()->json(['success'=>false,'message'=>'Error al verificar suscripción en PayPal'], 400);
+                return response()->json(['success' => false, 'message' => 'Error al verificar suscripción en PayPal'], 400);
             }
 
             $paypalSub = $resp->json();
+            $paypalStatus = strtolower((string) ($paypalSub['status'] ?? 'active'));
+            $normalizedStatus = in_array($paypalStatus, ['active', 'approved'], true) ? 'active' : 'pending';
 
-            // 4️⃣ Guardar en BD dentro de transacción
-            $subscription = null;
-            DB::transaction(function() use ($user, $plan, $request, $paypalSub, &$subscription) {
+            // 4. Guardar/actualizar en BD de forma atómica e idempotente
+            $isNewSubscription = false;
+            DB::transaction(function () use ($user, $plan, $request, $normalizedStatus, &$isNewSubscription) {
                 $started = Carbon::now();
                 $ended = $request->period === 'monthly'
                     ? $started->copy()->addMonth()
                     : $started->copy()->addYear();
 
-                $subscription = new Subscription;
-                $subscription->user_id = $user->id;
-                $subscription->plan_id = $plan->id;
-                $subscription->period = $request->period;
-                $subscription->paypal_subscription_id = $request->subscription_id;
-                $subscription->status = isset($paypalSub['status']) ? strtolower($paypalSub['status']) : 'active';
-                $subscription->started_at = $started;
-                $subscription->ended_at = $ended;
+                // Desactivar cualquier suscripción activa previa del usuario (soporte de upgrade/downgrade limpio)
+                Subscription::where('user_id', $user->id)
+                    ->where('status', 'active')
+                    ->where('paypal_subscription_id', '!=', $request->subscription_id)
+                    ->update(['status' => 'canceled']);
 
-                if (!$subscription->save()) {
-                    throw new \Exception('No se pudo crear la suscripción en la base de datos.');
+                $existing = Subscription::where('paypal_subscription_id', $request->subscription_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    $existing->update([
+                        'user_id'    => $user->id,
+                        'plan_id'    => $plan->id,
+                        'period'     => $request->period,
+                        'status'     => $normalizedStatus,
+                        'started_at' => $existing->started_at ?: $started,
+                        'ended_at'   => $existing->ended_at ?: $ended,
+                    ]);
+                } else {
+                    $isNewSubscription = true;
+                    Subscription::create([
+                        'user_id'                => $user->id,
+                        'plan_id'                => $plan->id,
+                        'period'                 => $request->period,
+                        'paypal_subscription_id' => $request->subscription_id,
+                        'status'                 => $normalizedStatus,
+                        'started_at'             => $started,
+                        'ended_at'               => $ended,
+                    ]);
                 }
 
-                // 💸 REGISTRO AUTOMÁTICO EN TESORERÍA (Solo el pago inicial)
-                // Usamos el precio del plan almacenado en tu base de datos
-                $grossAmount = $request->period === 'monthly' ? $plan->monthly_price : $plan->annual_price;
+                // Registro automático en Tesorería solo en alta inicial (evita duplicados)
+                if ($isNewSubscription) {
+                    $grossAmount = (float) ($request->period === 'monthly' ? $plan->monthly_price : $plan->annual_price);
 
-                if ($grossAmount > 0) {
-                    // Calculamos la comisión de PayPal España aprox (3.4% + 0.35€)
-                    // Ajusta estos valores a la tarifa real que te apliquen.
-                    $estimatedFee = round(($grossAmount * 0.034) + 0.35, 2);
+                    if ($grossAmount > 0) {
+                        $estimatedFee = round(($grossAmount * 0.034) + 0.35, 2);
 
-                    app(\App\Services\Payment\TreasuryService::class)->recordPayPalIncome([
-                        'category'          => 'Suscripción',
-                        'gross_amount'      => $grossAmount,
-                        'fee'               => $estimatedFee,
-                        'net_amount'        => round($grossAmount - $estimatedFee, 2),
-                        'description'       => "Alta Suscripción " . ucfirst($plan->name) . " - " . $user->name,
-                        'reference_id'      => $request->subscription_id,
-                        'paypal_order_id'   => $request->subscription_id,
-                        'user_id'           => $user->id,
-                    ]);
+                        $this->treasuryService->recordPayPalIncome([
+                            'category'        => 'Aportación Colaborador Web',
+                            'gross_amount'    => $grossAmount,
+                            'fee'             => $estimatedFee,
+                            'net_amount'      => max(0, round($grossAmount - $estimatedFee, 2)),
+                            'description'     => 'Aportación Mecenas ' . ucfirst($plan->name) . ' (' . ($request->period === 'annual' ? 'Anual' : 'Mensual') . ') - ' . $user->name,
+                            'reference_id'    => $request->subscription_id,
+                            'paypal_order_id' => $request->subscription_id,
+                            'user_id'         => $user->id,
+                        ]);
+                    }
                 }
             });
 
-            // 5️⃣ Responder al frontend
-            return response()->json(['success' => true, 'redirect' => route('inicio.index')]);
+            $this->subscriptionService->forgetSupportersCache();
 
-        } catch (\Exception $e) {
+            return response()->json([
+                'success'  => true,
+                'redirect' => route('profiles.show', $user->profile ? $user->profile->id : $user->id),
+            ]);
+        } catch (\Throwable $e) {
             Log::error('Error al crear suscripción: ' . $e->getMessage(), [
-                'user_id' => isset($user) ? $user->id : null,
-                'plan_slug' => $request->plan_slug,
+                'user_id'         => isset($user) ? $user->id : null,
+                'plan_slug'       => $request->plan_slug,
                 'subscription_id' => $request->subscription_id,
-                'trace' => $e->getTraceAsString() // Esto añade el stack trace
+                'trace'           => $e->getTraceAsString(),
             ]);
 
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage() // Mostrar el error real para debug
+                'message' => 'No se pudo activar tu suscripción en este momento. Inténtalo de nuevo o contacta con el Staff.',
             ], 500);
         }
-
-    }
-
-    /**
-     * Obtener Access Token de PayPal
-     */
-    private function getPayPalAccessToken()
-    {
-        $mode = config('paypal.mode');
-        $clientId = $mode === 'sandbox'
-            ? config('paypal.sandbox.client_id')
-            : config('paypal.live.client_id');
-
-        $secret = $mode === 'sandbox'
-            ? config('paypal.sandbox.client_secret')
-            : config('paypal.live.client_secret');
-
-        if (!$clientId || !$secret) {
-            throw new \Exception('Credenciales PayPal no configuradas');
-        }
-
-        $base = $mode === 'sandbox'
-            ? 'https://api-m.sandbox.paypal.com'
-            : 'https://api-m.paypal.com';
-
-        $response = Http::withBasicAuth($clientId, $secret)
-            ->asForm()
-            ->post($base . '/v1/oauth2/token', [
-                'grant_type' => 'client_credentials'
-            ]);
-
-        if (!$response->ok()) {
-            throw new \Exception('No se pudo obtener token de PayPal');
-        }
-
-        return $response->json()['access_token'];
     }
 }

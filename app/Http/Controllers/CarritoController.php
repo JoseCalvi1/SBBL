@@ -8,6 +8,7 @@ use App\Models\Producto;
 use App\Models\ShopSetting;
 use App\Services\Payment\PayPalService;
 use App\Services\Payment\TreasuryService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -64,7 +65,14 @@ class CarritoController extends Controller
         $paypalClientId = $this->paypalService->getClientId();
         $paypalCurrency = $this->paypalService->getCurrency();
 
-        return view('carrito.show', compact('carrito', 'shopSettings', 'paypalClientId', 'paypalCurrency'));
+        $subscriptionService = app(SubscriptionService::class);
+        $auraDiscountPercent = Auth::check() ? $subscriptionService->getShopDiscountPercent(Auth::user()) : 0;
+        $auraTier = Auth::check() ? $subscriptionService->getActiveTier(Auth::user()) : null;
+
+        return view('carrito.show', compact(
+            'carrito', 'shopSettings', 'paypalClientId', 'paypalCurrency',
+            'auraDiscountPercent', 'auraTier'
+        ));
     }
 
     public function add(Request $request, $productoId)
@@ -279,8 +287,17 @@ class CarritoController extends Controller
         }
         $subtotal = round($subtotal, 2);
 
-        $gastosEnvio = $settings->calculateShipping($subtotal, $tipoEntrega);
-        $totalFinal = round($subtotal + $gastosEnvio, 2);
+        // Descuento automático por Aura SBBL calculado exclusivamente en servidor (5% Plata / 10% Oro)
+        $auraDiscountPercent = Auth::check()
+            ? app(SubscriptionService::class)->getShopDiscountPercent(Auth::user())
+            : 0;
+        $descuentoAura = $auraDiscountPercent > 0
+            ? round($subtotal * ($auraDiscountPercent / 100), 2)
+            : 0.0;
+        $subtotalConDescuento = max(0.0, round($subtotal - $descuentoAura, 2));
+
+        $gastosEnvio = $settings->calculateShipping($subtotalConDescuento, $tipoEntrega);
+        $totalFinal = round($subtotalConDescuento + $gastosEnvio, 2);
 
         $direccionTexto = $tipoEntrega === 'envio'
             ? trim("{$data['direccion_calle']}, CP {$data['direccion_cp']}, {$data['direccion_ciudad']} ({$data['direccion_provincia']})")
@@ -304,7 +321,7 @@ class CarritoController extends Controller
 
         try {
             $customId = "SHOP:{$carrito->id}:REF:{$referencia}";
-            $desc = "Pedido Merch {$referencia} - {$data['nombre']}";
+            $desc = "Pedido Merch {$referencia}" . ($auraDiscountPercent > 0 ? " (-{$auraDiscountPercent}% Aura)" : '') . " - {$data['nombre']}";
             $order = $this->paypalService->createOrder($totalFinal, $desc, $customId, $referencia);
 
             $carrito->update(['paypal_order_id' => $order['id']]);

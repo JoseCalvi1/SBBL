@@ -578,7 +578,6 @@
                 <p class="stat-desc mt-3">Puntos por rendimiento y fidelidad:</p>
                 <ul style="color: var(--text-bright); line-height: 2;">
                     <li><strong style="color: var(--neon-magenta)">Factor Campeón:</strong> Medallas conseguidas.</li>
-                    <li><strong style="color: var(--neon-magenta)">Suscripción:</strong> Nivel de sub activa.</li>
                     <li><strong style="color: var(--neon-magenta)">Ranking:</strong> Posición actual en la liga.</li>
                 </ul>
             </div>

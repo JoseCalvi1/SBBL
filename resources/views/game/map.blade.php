@@ -743,12 +743,14 @@
              }
              data.forEach(msg => {
                  const isMe = msg.user.name === "{{ Auth::user()->name }}";
-                 const color = isMe ? 'text-cyan-400' : 'text-yellow-500';
+                 const auraTier = msg.user.aura_tier || null;
+                 const color = auraTier === 'oro' ? 'text-yellow-300' : (auraTier === 'plata' ? 'text-sky-300' : (auraTier === 'bronce' ? 'text-amber-500' : (isMe ? 'text-cyan-400' : 'text-yellow-500')));
+                 const badge = auraTier === 'oro' ? '👑 ' : (auraTier === 'plata' ? '◆ ' : (auraTier === 'bronce' ? '❖ ' : ''));
                  const align = isMe ? 'text-right' : 'text-left';
                  const bg = isMe ? 'bg-cyan-900/20' : 'bg-transparent';
                  chatBox.innerHTML += `
                     <div class="mb-1 p-1 rounded ${align} ${bg}">
-                        <span class="font-bold ${color} text-[10px] uppercase block">${msg.user.name}</span>
+                        <span class="font-bold ${color} text-[10px] uppercase block">${badge}${msg.user.name}</span>
                         <span class="text-gray-300 break-words">${msg.message}</span>
                     </div>`;
              });

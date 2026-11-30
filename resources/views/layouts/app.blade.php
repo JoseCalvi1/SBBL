@@ -11,6 +11,7 @@
 
     <link rel="shortcut icon" type="image/png" href="{{ asset('/images/sbbl.png') }}">
 
+    <link rel="stylesheet" href="{{ asset('css/sbbl-auras.css') }}?v=1">
     @yield('styles')
 
     <style>
@@ -646,16 +647,18 @@
                 @endif
             </div>
 
-            <!--<div class="subscription-button" id="subscriptionButton" onclick="window.location.href='{{ route('planes.index') }}'">
-                <div>
-                    <i class="fas fa-credit-card me-2"></i>
-                    <span class="d-none d-md-inline font-weight-bold">AURA SBBL</span>
+            @if(!Auth::check() || Auth::user()->hasRole('admin'))
+                <div class="subscription-button" id="subscriptionButton" onclick="window.location.href='{{ route('planes.index') }}'">
+                    <div>
+                        <i class="fas fa-bolt me-2"></i>
+                        <span class="d-none d-md-inline font-weight-bold">AURA SBBL</span>
+                    </div>
+                    <div class="subscription-tooltip">
+                        <h4>¡APOYA LA LIGA!</h4>
+                        <p>Colabora en el mantenimiento técnico de la SBBL y recibe detalles estéticos exclusivos como agradecimiento.</p>
+                    </div>
                 </div>
-                <div class="subscription-tooltip">
-                    <h4>¡DESBLOQUEA TU AURA!</h4>
-                    <p>Obtén acceso a estadísticas avanzadas y contenido exclusivo con nuestras suscripciones.</p>
-                </div>
-            </div>-->
+            @endif
 
             @if (isset($cantidadCarrito) && $cantidadCarrito != 0)
                 <a href="{{ route('carrito.show') }}" class="cart-floating-btn">
@@ -712,6 +715,7 @@
                             <li><a href="{{ route('inicio.halloffame') }}" style="color: var(--sbbl-gold);"><i class="fas fa-trophy me-1"></i> Salón de la Fama</a></li>
                             <li><a href="{{ route('inicio.resumen_semanal') }}"><i class="fas fa-bullseye me-1"></i> Data_Log Semanal</a></li>
                             <li><a href="{{ route('inicio.stats') }}"><i class="fas fa-chart-bar me-1"></i> Radar Meta</a></li>
+                            <li><a href="{{ route('planes.index') }}" style="color: var(--shonen-cyan);"><i class="fas fa-bolt me-1"></i> Aura SBBL (Apoya la Liga)</a></li>
                             @guest
                                 <li class="mt-3"><a href="{{ route('register') }}" class="btn-shonen btn-shonen-info" style="font-size: 1.1rem; padding: 5px 15px;"><div>Únete a la Batalla</div></a></li>
                             @endguest
@@ -724,7 +728,9 @@
                         &copy; {{ date('Y') }} <strong>Spanish BeyBattle League</strong>. TODOS LOS DERECHOS RESERVADOS.
                     </div>
                     <div class="col-md-6 text-center text-md-end mt-2 mt-md-0">
-                        FORJADO POR LA COMUNIDAD PARA LA COMUNIDAD.
+                        <a href="{{ route('inicio.legal') }}" class="text-white-50 text-decoration-none me-3">Aviso Legal y Aportaciones</a>
+                        <a href="{{ route('inicio.privacy') }}" class="text-white-50 text-decoration-none me-3">Privacidad</a>
+                        <a href="{{ route('politica.cookies') }}" class="text-white-50 text-decoration-none">Cookies</a>
                     </div>
                 </div>
             </div>
@@ -887,6 +893,7 @@
             }
         });
     </script>
+    <script src="{{ asset('js/sbbl-auras.js') }}?v=1"></script>
     @yield('scripts')
 </body>
 </html>

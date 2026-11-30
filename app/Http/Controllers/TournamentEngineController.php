@@ -229,6 +229,13 @@ class TournamentEngineController extends Controller
             }
         }
 
+        $matchUserIds = [];
+        foreach ($matches as $m) {
+            if (!empty($m->player1_id)) $matchUserIds[] = (int) $m->player1_id;
+            if (!empty($m->player2_id)) $matchUserIds[] = (int) $m->player2_id;
+        }
+        $auraTiers = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($matchUserIds);
+
         return response()->json([
             'success'                 => true,
             'event_name'              => $event->name,
@@ -246,7 +253,8 @@ class TournamentEngineController extends Controller
             'swiss_group_players'      => $swissGroupPlayers,
             'bye_player'              => $byeMatch && $byeMatch->player1 ? $byeMatch->player1->name : null,
             'bye_players'             => $byePlayers,
-            'matches'                 => $matches
+            'matches'                 => $matches,
+            'aura_tiers'              => $auraTiers,
         ]);
     }
 
@@ -1024,7 +1032,25 @@ class TournamentEngineController extends Controller
      */
     public function getStandings($eventId)
     {
-        return response()->json($this->standingsService->getStandings($eventId));
+        $data = $this->standingsService->getStandings($eventId);
+        if (!empty($data['clasificacion']) && empty($data['is_team_event'])) {
+            $ids = collect($data['clasificacion'])->pluck('user_id')->filter()->values()->all();
+            if (empty($ids)) {
+                $ids = collect($data['clasificacion'])->pluck('id')->filter()->values()->all();
+            }
+            $tiersMap = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($ids);
+            $data['aura_tiers'] = $tiersMap;
+            foreach ($data['clasificacion'] as &$pl) {
+                $uid = is_array($pl) ? ($pl['user_id'] ?? $pl['id'] ?? null) : ($pl->user_id ?? $pl->id ?? null);
+                if (is_array($pl)) {
+                    $pl['aura_tier'] = $uid ? ($tiersMap[(int) $uid] ?? null) : null;
+                } elseif (is_object($pl)) {
+                    $pl->aura_tier = $uid ? ($tiersMap[(int) $uid] ?? null) : null;
+                }
+            }
+            unset($pl);
+        }
+        return response()->json($data);
     }
 
     public function generateTop(Request $request, $eventId, \App\Services\Tournament\DoubleEliminationEngine $engine)
@@ -1722,15 +1748,79 @@ class TournamentEngineController extends Controller
             ->groupBy('round_number');
 
         $standingsData = $this->standingsService->getStandings($eventId);
+        $bracketUserIds = \App\Models\TournamentMatch::where('event_id', $eventId)
+            ->get(['player1_id', 'player2_id'])
+            ->flatMap(fn($m) => [$m->player1_id, $m->player2_id])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $auraTiers = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($bracketUserIds);
 
-        return view('hub.bracket', compact('event', 'winnersBracket', 'losersBracket', 'finals', 'swissRounds', 'standingsData'));
+        $canSeeLiveTelemetry = auth()->check() && (
+            auth()->user()->hasRole('admin') || auth()->user()->hasSubscriptionAtLeast('bronce')
+        );
+
+        $liveEventTelemetry = null;
+        if ($canSeeLiveTelemetry) {
+            $finRow = DB::selectOne("
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN mb.finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_cnt,
+                    SUM(CASE WHEN mb.finish_type = 'burst' THEN 1 ELSE 0 END) as burst_cnt,
+                    SUM(CASE WHEN mb.finish_type = 'over' THEN 1 ELSE 0 END) as over_cnt,
+                    SUM(CASE WHEN mb.finish_type = 'spin' THEN 1 ELSE 0 END) as spin_cnt
+                FROM match_battles mb
+                JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                WHERE tm.event_id = ?
+                  AND mb.winner_id IS NOT NULL
+                  AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
+            ", [$eventId]);
+
+            $topBlade = DB::selectOne("
+                SELECT c.blade, COUNT(*) as wins
+                FROM match_battles mb
+                JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                JOIN tournament_results c ON c.id = CASE WHEN mb.winner_id = tm.player1_id THEN mb.player1_combo_id ELSE mb.player2_combo_id END
+                WHERE tm.event_id = ?
+                  AND mb.winner_id IS NOT NULL
+                  AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
+                  AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%'
+                GROUP BY c.blade
+                ORDER BY wins DESC
+                LIMIT 1
+            ", [$eventId]);
+
+            $tot = (int) ($finRow->total ?? 0);
+            $liveEventTelemetry = [
+                'total'     => $tot,
+                'xtreme'    => (int) ($finRow->xtreme_cnt ?? 0),
+                'burst'     => (int) ($finRow->burst_cnt ?? 0),
+                'over'      => (int) ($finRow->over_cnt ?? 0),
+                'spin'      => (int) ($finRow->spin_cnt ?? 0),
+                'top_blade' => $topBlade ? ($topBlade->blade . ' (' . $topBlade->wins . 'W)') : null,
+            ];
+        }
+
+        return view('hub.bracket', compact(
+            'event', 'winnersBracket', 'losersBracket', 'finals', 'swissRounds',
+            'standingsData', 'auraTiers', 'canSeeLiveTelemetry', 'liveEventTelemetry'
+        ));
     }
 
     public function renderBracketHtml($eventId)
     {
         [$winnersBracket, $losersBracket, $finals] = $this->buildFullBracketTree($eventId);
+        $bracketUserIds = \App\Models\TournamentMatch::where('event_id', $eventId)
+            ->get(['player1_id', 'player2_id'])
+            ->flatMap(fn($m) => [$m->player1_id, $m->player2_id])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+        $auraTiers = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($bracketUserIds);
 
-        return view('hub.partials.bracket_content', compact('winnersBracket', 'losersBracket', 'finals'));
+        return view('hub.partials.bracket_content', compact('winnersBracket', 'losersBracket', 'finals', 'auraTiers'));
     }
 
     public function showStadiumTv($eventId)

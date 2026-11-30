@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Carrito;
 use App\Models\Event;
+use App\Models\Plan;
 use App\Models\Raffle;
 use App\Models\Subscription;
+use App\Models\TreasuryLog;
 use App\Services\Payment\PayPalService;
 use App\Services\Payment\TreasuryService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -97,41 +100,70 @@ class PayPalWebhookController extends Controller
             $sub = Subscription::where('paypal_subscription_id', $subId)->first();
 
             if (!$sub) {
-                $sub = Subscription::create([
-                    'user_id'                => null,
-                    'plan_id'                => $resource['plan_id'] ?? null,
-                    'period'                 => 'monthly',
+                $paypalPlanId = $resource['plan_id'] ?? null;
+                $resolvedPlan = null;
+                $resolvedPeriod = 'monthly';
+
+                if ($paypalPlanId) {
+                    $resolvedPlan = Plan::where('paypal_plan_monthly_id', $paypalPlanId)->first();
+                    if (!$resolvedPlan) {
+                        $resolvedPlan = Plan::where('paypal_plan_annual_id', $paypalPlanId)->first();
+                        if ($resolvedPlan) {
+                            $resolvedPeriod = 'annual';
+                        }
+                    }
+                }
+
+                // Sin user_id en el webhook no podemos violar la FK NOT NULL de subscriptions.user_id;
+                // dejamos traza y esperamos a que confirm() vincule la suscripción o que se asigne desde admin.
+                Log::warning('PayPalWebhookController: Webhook de suscripción sin registro local vinculado todavía.', [
+                    'event_type'             => $event,
                     'paypal_subscription_id' => $subId,
-                    'status'                 => $event === 'BILLING.SUBSCRIPTION.CREATED' ? 'pending' : 'active',
-                    'started_at'             => now(),
-                    'ended_at'               => now()->addMonth(),
+                    'paypal_plan_id'         => $paypalPlanId,
+                    'resolved_plan_id'       => $resolvedPlan ? $resolvedPlan->id : null,
+                    'resolved_period'        => $resolvedPeriod,
                 ]);
+                return response()->json(['ok' => true, 'message' => 'Suscripción pendiente de vinculación local']);
             }
 
             switch ($event) {
                 case 'BILLING.SUBSCRIPTION.CANCELLED':
                 case 'BILLING.SUBSCRIPTION.SUSPENDED':
                 case 'BILLING.SUBSCRIPTION.EXPIRED':
-                    $sub->update(['status' => 'canceled']);
+                    $sub->update(['status' => $event === 'BILLING.SUBSCRIPTION.EXPIRED' ? 'expired' : 'canceled']);
+                    app(SubscriptionService::class)->forgetSupportersCache();
                     break;
 
                 case 'BILLING.SUBSCRIPTION.ACTIVATED':
                     $sub->update(['status' => 'active']);
+                    app(SubscriptionService::class)->forgetSupportersCache();
                     break;
 
                 case 'PAYMENT.SALE.COMPLETED':
                 case 'PAYMENT.CAPTURE.COMPLETED':
-                    $newEnd = $sub->period === 'monthly'
-                        ? ($sub->ended_at ? $sub->ended_at->copy()->addMonth() : now()->addMonth())
-                        : ($sub->ended_at ? $sub->ended_at->copy()->addYear() : now()->addYear());
-
-                    $sub->update([
-                        'status'   => 'active',
-                        'ended_at' => $newEnd,
-                    ]);
-
                     $transactionId = $resource['id'] ?? null;
                     $grossAmount = (float) ($resource['amount']['total'] ?? $resource['amount']['value'] ?? 0);
+
+                    // Si confirm() ya creó el apunte inicial con paypal_order_id = $subId y sin paypal_capture_id,
+                    // este webhook corresponde al mismo cobro inicial: actualizamos ese apunte con el fee real sin duplicar ni sumar otro periodo.
+                    $initialPlaceholder = TreasuryLog::where('paypal_order_id', $subId)
+                        ->whereNull('paypal_capture_id')
+                        ->first();
+
+                    if (!$initialPlaceholder) {
+                        $baseDate = ($sub->ended_at && $sub->ended_at->gt(now())) ? $sub->ended_at->copy() : now();
+                        $newEnd = $sub->period === 'annual'
+                            ? $baseDate->addYear()
+                            : $baseDate->addMonth();
+
+                        $sub->update([
+                            'status'   => 'active',
+                            'ended_at' => $newEnd,
+                        ]);
+                    } else {
+                        $sub->update(['status' => 'active']);
+                    }
+                    app(SubscriptionService::class)->forgetSupportersCache();
 
                     if ($transactionId && $grossAmount > 0) {
                         $fee = (float) ($resource['transaction_fee']['value']
@@ -140,17 +172,29 @@ class PayPalWebhookController extends Controller
                             $fee = round(($grossAmount * 0.029) + 0.35, 2);
                         }
 
-                        $userName = $sub->user ? $sub->user->name : 'Suscriptor';
-                        $this->treasuryService->recordPayPalIncome([
-                            'category'          => 'Suscripción',
-                            'gross_amount'      => $grossAmount,
-                            'fee'               => $fee,
-                            'net_amount'        => round($grossAmount - $fee, 2),
-                            'description'       => "Renovación Suscripción - {$userName}",
-                            'reference_id'      => $transactionId,
-                            'paypal_capture_id' => $transactionId,
-                            'user_id'           => $sub->user_id,
-                        ]);
+                        $netAmount = round($grossAmount - $fee, 2);
+
+                        if ($initialPlaceholder) {
+                            $initialPlaceholder->update([
+                                'gross_amount'      => $grossAmount,
+                                'fee'               => $fee,
+                                'net_amount'        => $netAmount,
+                                'reference_id'      => $transactionId,
+                                'paypal_capture_id' => $transactionId,
+                            ]);
+                        } else {
+                            $userName = $sub->user ? $sub->user->name : 'Colaborador';
+                            $this->treasuryService->recordPayPalIncome([
+                                'category'          => 'Aportación Colaborador Web',
+                                'gross_amount'      => $grossAmount,
+                                'fee'               => $fee,
+                                'net_amount'        => $netAmount,
+                                'description'       => "Renovación Aportación Mecenas - {$userName}",
+                                'reference_id'      => $transactionId,
+                                'paypal_capture_id' => $transactionId,
+                                'user_id'           => $sub->user_id,
+                            ]);
+                        }
                     }
                     break;
             }

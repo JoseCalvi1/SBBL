@@ -236,15 +236,19 @@ class FantasyController extends Controller
 
     public function getRanking()
     {
-        // 🔥 MURO DE CONTENCIÓN EN EL RANKING 🔥
-        $ranking = \App\Models\User::withSum(['pointLogs as total_points' => function($query) {
+        $users = \App\Models\User::withSum(['pointLogs as total_points' => function($query) {
             $query->where('modo', 'fantasy_reward');
-        }], 'puntos')
-            ->get()
-            ->map(function ($user) {
+        }], 'puntos')->get();
+
+        $tiersMap = app(\App\Services\Subscription\SubscriptionService::class)
+            ->getActiveTiersByUserIds($users->pluck('id')->all());
+
+        $ranking = $users->map(function ($user) use ($tiersMap) {
                 return [
-                    'name' => $user->name,
-                    'points' => (int)($user->total_points ?? 0)
+                    'id'        => $user->id,
+                    'name'      => $user->name,
+                    'aura_tier' => $tiersMap[$user->id] ?? null,
+                    'points'    => (int)($user->total_points ?? 0),
                 ];
             })
             ->sortByDesc('points')

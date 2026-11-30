@@ -418,7 +418,9 @@
                                         <img src="{{ $blader->marco_url }}" class="w-100 h-100 position-absolute top-0 start-0" style="border-radius: 50% !important;" loading="lazy">
                                         <div class="rank-number">#{{ $pos }}</div>
                                     </div>
-                                    <div class="text-white fw-bold text-truncate" style="max-width: 100px;">{{ $blader->user->name }}</div>
+                                    <div class="text-white fw-bold text-truncate" style="max-width: 115px;">
+                                        @include('partials.aura-name', ['name' => $blader->user->name, 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                    </div>
                                     <div class="font-Oswald" style="color: var(--sbbl-gold); font-size: 1.2rem;">{{ $blader->points_x3 }} pts</div>
                                 </div>
                             @endforeach
@@ -430,7 +432,9 @@
                                     <div class="d-flex align-items-center">
                                         <span class="text-white fw-bold me-3 font-Oswald" style="font-size: 1.5rem;">#{{ $index + 1 }}</span>
                                         <img src="{{ $blader->avatar_url }}" class="me-2" width="35" height="35" style="border: 2px solid var(--sbbl-gold); border-radius: 50%; object-fit: cover;">
-                                        <span class="text-white fw-bold">{{ $blader->user->name }}</span>
+                                        <span class="text-white fw-bold">
+                                            @include('partials.aura-name', ['name' => $blader->user->name, 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                        </span>
                                     </div>
                                     <span class="font-Oswald fs-5" style="color: var(--sbbl-gold); text-shadow: 1px 1px 0 #000;">{{ $blader->points_x3 }} pts</span>
                                 </div>
@@ -478,7 +482,9 @@
                         <h4 class="mb-4" style="color: #ccc;">{{ $lastMonthName ?? '' }} {{ $lastYear ?? '' }}</h4>
 
                         <div class="d-flex align-items-center mb-4">
-                            <h3 class="mb-0 me-3 font-Oswald" style="font-size: 2.5rem; text-shadow: 2px 2px 0 #000; color: var(--sbbl-gold);">{{ $bestUserProfile->name ?? 'N/A' }}</h3>
+                            <h3 class="mb-0 me-3 font-Oswald" style="font-size: 2.5rem; text-shadow: 2px 2px 0 #000; color: var(--sbbl-gold);">
+                                @include('partials.aura-name', ['name' => $bestUserProfile->name ?? 'N/A', 'tier' => $bestUserProfile ? ($activeTiersMap[$bestUserProfile->id] ?? null) : null])
+                            </h3>
                             <span class="badge bg-black text-white border border-2 border-white fw-bold py-2" style="border-radius: 0;">{{ $bestUserProfile->profile->region->name ?? '' }}</span>
                         </div>
 

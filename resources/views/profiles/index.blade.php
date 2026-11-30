@@ -62,14 +62,14 @@
         border: 3px solid #000;
         box-shadow: 6px 6px 0px rgba(0,0,0,0.8);
         padding: 20px;
-        padding-top: 100px;
+        padding-top: 120px;
         text-align: center;
         color: #fff;
         position: relative;
         overflow: hidden;
         transition: all .3s ease;
         cursor: pointer;
-        min-height: 250px;
+        min-height: 280px;
         background-color: var(--sbbl-blue-3);
     }
 
@@ -128,7 +128,7 @@
     .suscripcion-nivel-3.blader-name {
         color: var(--sbbl-gold) !important;
         text-shadow: 2px 2px 0px #000, 0 0 12px var(--sbbl-gold);
-        font-size: 1.8rem !important; /* Más grande para el rango máximo */
+        font-size: 1.65rem !important;
     }
 
     /* ── RESTO DE ELEMENTOS DE TARJETA ── */
@@ -142,39 +142,45 @@
     .text-overlay {
         position: absolute; bottom: 0; left: 0; right: 0;
         z-index: 3;
-        background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 60%, transparent 100%);
-        padding-top: 40px; padding-bottom: 45px;
+        background: linear-gradient(to top, rgba(0, 0, 0, 0.96) 0%, rgba(0, 0, 0, 0.78) 65%, transparent 100%);
+        padding-top: 54px; padding-bottom: 42px;
         border-top: 3px solid #000;
     }
 
     /* Avatar en la tarjeta */
     .avatar-container {
-        width: 100px; height: 100px;
-        position: absolute; top: 10px; left: 50%;
+        width: 90px; height: 90px;
+        position: absolute; top: 18px; left: 50%;
         transform: translateX(-50%);
         display: flex; justify-content: center; align-items: center;
         z-index: 5;
     }
     .img-blader, .marco-blader {
         width: 90px; height: 90px;
-        position: absolute; top: 5px; left: 5px;
+        position: absolute; top: 0; left: 0;
     }
     .img-blader {
         z-index: 1;
         border-radius: 50%;
         border: 2px solid var(--sbbl-gold);
         object-fit: cover;
+        background: #000;
     }
     .marco-blader { z-index: 2; border-radius: 50%; }
 
-    .info { position: relative; z-index: 4; }
+    .info { position: relative; z-index: 4; padding: 0 10px; }
     .info h5 {
         font-family: 'Oswald', cursive;
-        font-size: 1.6rem;
+        font-size: 1.55rem;
         letter-spacing: 1px;
         color: #fff; /* Color por defecto para no suscritos */
         text-shadow: 2px 2px 0 #000;
         transition: all 0.3s ease;
+        margin-bottom: 4px;
+    }
+    .info h5 .aura-name-wrap {
+        justify-content: center;
+        max-width: 100%;
     }
 
     /* Etiqueta Open To Work */
@@ -287,17 +293,12 @@
         @foreach ($bladers->unique('id') as $blader)
             <div class="col-12 col-sm-6 col-md-4 col-lg-3 mb-4">
             @php
-                // Lógica de Suscripción
-                $subscriptionClass = '';
-                if ($blader->user->activeSubscription) {
-                    $slug = $blader->user->activeSubscription->plan->slug;
-                    $subscriptionMap = [
-                        'oro'    => 'suscripcion-nivel-3',
-                        'plata'  => 'suscripcion-nivel-2',
-                        'bronce' => 'suscripcion-nivel-1',
-                    ];
-                    $subscriptionClass = $subscriptionMap[$slug] ?? '';
-                }
+                // Lógica de Suscripción (100% desde SubscriptionService)
+                $tierSlug = $blader->user ? $blader->user->subscriptionTier() : null;
+                $auraMeta = app(\App\Services\Subscription\SubscriptionService::class)->getAuraMeta($tierSlug);
+                $subscriptionClass = $auraMeta['legacy_class'];
+                $cardAuraClass = $auraMeta['card_class'];
+                $avatarAuraClass = $auraMeta['avatar_class'];
 
                 $userId = $blader->user_id ?? $blader->id;
 
@@ -320,21 +321,23 @@
                     ->exists();
             @endphp
 
-            <div class="tarjeta {{ $subscriptionClass }}"
+            <div class="tarjeta {{ $subscriptionClass }} {{ $cardAuraClass }}"
                 style="background-image: url('{{ $blader->fondo_url }}')"
                 data-bs-toggle="modal"
                 data-bs-target="#bladerModal"
                 data-blader-id="{{ $blader->id }}"
                 data-sub-class="{{ $subscriptionClass }}">
 
-                <div class="avatar-container">
+                <div class="avatar-container {{ $avatarAuraClass }}">
                     <img src="{{ $blader->avatar_url }}" class="img-blader" loading="lazy" alt="Avatar">
                     <img src="{{ $blader->marco_url }}" class="marco-blader" loading="lazy" alt="Marco">
                 </div>
 
                 <div class="text-overlay">
                     <div class="info text-center">
-                        <h5 class="blader-name {{ $subscriptionClass }}">{{ $blader->user->name }}</h5>
+                        <h5 class="blader-name {{ $subscriptionClass }}">
+                            @include('partials.aura-name', ['name' => $blader->user->name, 'tier' => $tierSlug])
+                        </h5>
                         <p class="mb-1 texto-limitado" title="{{ $blader->subtitulo }}">{{ $blader->subtitulo }}</p>
                         <p class="fw-bold text-white mb-0 mt-1" style="font-size:0.8rem; border-top: 1px dashed #555; padding-top: 5px;">{{ $blader->region->name ?? 'ZONA DESCONOCIDA' }}</p>
                     </div>
@@ -345,18 +348,6 @@
                 @if ($blader->free_agent)
                     <div class="free-agent-label" title="Blader disponible">BUSCA FACCIÓN</div>
                 @endif
-
-                <div class="iconos">
-                    @if ($hasGranCopaHalloween)
-                        <i class="fas fa-ghost text-warning" title="Gran Copa Let It R.I.P."></i>
-                    @endif
-                    @if ($hasGranCopaSantaKlaw)
-                        <i class="fas fa-snowflake text-info" title="Gran Copa X-MAS"></i>
-                    @endif
-                    @if ($hasGranCopaLigeraRevival)
-                        <i class="fas fa-feather-alt text-success" title="Gran Copa Ligera Revival"></i>
-                    @endif
-                </div>
             </div>
         </div>
         @endforeach
@@ -443,15 +434,23 @@ document.addEventListener('DOMContentLoaded', () => {
         if (isSubscribed) {
             let rawName = data.nombre || '';
             let slug = rawName.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9\-_.]/g, '');
-            let paddedId = String(realBladerId).padStart(4, '0');
+            let paddedId = String(data.user_id || realBladerId).padStart(4, '0');
             let profileUrl = `/blader/${slug}-${paddedId}`;
+            const fin = data.finishes || null;
+            const finishesHtml = (fin && fin.wins > 0) ? `
+                <div class="px-4 py-2 d-flex justify-content-center gap-2 flex-wrap" style="background: rgba(0,0,0,0.45); border-bottom: 3px solid #000;">
+                    <span class="badge bg-black border border-warning text-warning">XTREME: ${fin.xtreme}</span>
+                    <span class="badge bg-black border border-danger text-danger">BURST: ${fin.burst}</span>
+                    <span class="badge bg-black border border-info text-info">OVER: ${fin.over}</span>
+                    <span class="badge bg-black border border-success text-success">SPIN: ${fin.spin}</span>
+                </div>
+            ` : '';
 
             statsSection = `
-
                 <div class="p-4" style="background: rgba(0,0,0,0.5); border-bottom: 3px solid #000;">
-                    <h5 class="font-Oswald" style="color: var(--sbbl-gold); font-size: 1.5rem; text-shadow: 2px 2px 0 #000;">Temporada 2 (25/26)</h5>
+                    <h5 class="font-Oswald" style="color: var(--sbbl-gold); font-size: 1.5rem; text-shadow: 2px 2px 0 #000;">Temporada 3 (Activa)</h5>
                     <div class="d-flex justify-content-center gap-4 mb-3">
-                        <p class="mb-0 fw-bold text-white">PUNTOS: <span class="font-Oswald fs-4" style="color: #fff;">${data.puntos_x2 || 0}</span></p>
+                        <p class="mb-0 fw-bold text-white">PUNTOS: <span class="font-Oswald fs-4" style="color: #fff;">${data.puntos_x3 || 0}</span></p>
                         <p class="mb-0 fw-bold text-white">TORNEOS: <span class="font-Oswald fs-4" style="color: #fff;">${data.torneos_jugados || 0}</span></p>
                     </div>
 
@@ -470,12 +469,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     </div>
                 </div>
-
+                ${finishesHtml}
                 <div class="p-3" style="background: rgba(0,0,0,0.3); border-bottom: 3px solid #000;">
-                    <h5 class="font-Oswald text-white mb-2" style="font-size: 1.2rem;">Temporada 1 (24/25)</h5>
-                    <div class="d-flex justify-content-center gap-4">
-                        <p class="mb-0 fw-bold text-white" style="font-size: 0.9rem;">PTS: <span class="font-Oswald fs-5 text-white">${data.puntos_x1 || 0}</span></p>
-                        <p class="mb-0 fw-bold text-white" style="font-size: 0.9rem;">TORNEOS: <span class="font-Oswald fs-5 text-white">${data.torneos_jugados_x1 || 0}</span></p>
+                    <h5 class="font-Oswald text-white mb-2" style="font-size: 1.1rem;">Histórico</h5>
+                    <div class="d-flex justify-content-center gap-4 flex-wrap">
+                        <p class="mb-0 fw-bold text-white" style="font-size: 0.85rem;">S2: <span class="font-Oswald fs-5 text-info">${data.puntos_x2 || 0} pts</span> (${data.torneos_jugados_x2 || 0} torneos)</p>
+                        <p class="mb-0 fw-bold text-white" style="font-size: 0.85rem;">S1: <span class="font-Oswald fs-5 text-white">${data.puntos_x1 || 0} pts</span> (${data.torneos_jugados_x1 || 0} torneos)</p>
                     </div>
                 </div>
 
@@ -499,14 +498,27 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
         }
 
+        const modalContent = bladerModal.querySelector('.modal-content');
+        if (modalContent) {
+            modalContent.classList.remove('aura-card-bronce', 'aura-card-plata', 'aura-card-oro');
+            if (data.aura_tier === 'oro' || data.aura_tier === 'plata' || data.aura_tier === 'bronce') {
+                modalContent.classList.add('aura-card-' + data.aura_tier);
+            }
+        }
+
+        const modalAvatarAura = data.aura_tier ? 'aura-avatar-' + data.aura_tier : '';
+        const modalNameHtml = (data.aura_tier && typeof window.sbblAuraNameHtml === 'function')
+            ? window.sbblAuraNameHtml(data.nombre, data.aura_tier)
+            : data.nombre;
+
         container.innerHTML = `
             <div class="row m-0">
                 <div class="col-md-5 text-center border-end border-dark p-4" style="border-right-width: 3px !important; background: var(--sbbl-blue-1);">
-                    <div class="modal-avatar-container mx-auto mb-3">
+                    <div class="modal-avatar-container mx-auto mb-3 ${modalAvatarAura}">
                         <img src="${data.imagen}" class="img-blader-modal">
                         <img src="${data.marco}" class="marco-blader-modal">
                     </div>
-                    <h3 class="font-Oswald blader-name ${subClass}" style="text-shadow: 2px 2px 0 #000; font-size: 2.2rem; line-height: 1; ${!subClass ? 'color: #fff;' : ''}">${data.nombre}</h3>
+                    <h3 class="font-Oswald blader-name ${subClass}" style="text-shadow: 2px 2px 0 #000; font-size: 2.2rem; line-height: 1; ${!subClass ? 'color: #fff;' : ''}">${modalNameHtml}</h3>
                     <p class="fst-italic fw-bold text-white bg-dark d-inline-block px-3 py-1 mt-2" style="border-left: 4px solid var(--shonen-blue); font-size: 0.9rem;">${data.subtitulo || 'Sin lema'}</p>
 
                     <hr class="border-dark my-4" style="border-width: 3px; opacity: 1;">

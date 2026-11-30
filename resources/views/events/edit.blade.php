@@ -97,7 +97,8 @@
                                         <option value="clasificatorio" {{ (old('imagen', $event->beys) == 'clasificatorio') ? 'selected' : '' }}>🏆 Clasificatorio (Nacional)</option>
                                     @endif
                                     @if (Auth::user()->hasAnyRole(['admin', 'juez']))
-                                        <option value="copaespecial1" {{ (old('imagen', $event->beys) == 'copaespecial1') ? 'selected' : '' }}>Copa SOLO CX</option>
+                                        <option value="copaespecial1" {{ (old('imagen', $event->beys) == 'copaespecial1') ? 'selected' : '' }}>Copa Solo CX (Split 1)</option>
+                                        <option value="copaespecial2" {{ (old('imagen', $event->beys) == 'copaespecial2') ? 'selected' : '' }}>Copa 3 to 1 (Split 2)</option>
                                     @endif
 
 

@@ -12,6 +12,7 @@ use App\Models\Invitation;
 use App\Models\Subscription;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -174,11 +175,33 @@ class ProfileController extends Controller
 
         $allUsers = User::orderBy('name')->get();
 
-        // 2. Suscripciones
-        $subscriptions = Subscription::with('user', 'plan')
+        // 2. Suscripciones (con filtro de estado y resumen financiero)
+        $subStatus = $request->input('sub_status', 'active');
+        $subsQuery = Subscription::with('user', 'plan')->orderByDesc('id');
+        if ($subStatus !== 'all' && in_array($subStatus, ['active', 'pending', 'canceled', 'expired', 'suspended'], true)) {
+            $subsQuery->where('status', $subStatus);
+        }
+        $subscriptions = $subsQuery->get();
+
+        $activeSubsForStats = Subscription::with('plan')
             ->where('status', 'active')
-            ->orderBy('plan_id', 'desc')
+            ->where(function ($q) {
+                $q->whereNull('ended_at')->orWhere('ended_at', '>=', now());
+            })
             ->get();
+
+        $subStats = [
+            'total_active' => $activeSubsForStats->count(),
+            'bronce'       => $activeSubsForStats->filter(fn($s) => optional($s->plan)->slug === 'bronce')->count(),
+            'plata'        => $activeSubsForStats->filter(fn($s) => optional($s->plan)->slug === 'plata')->count(),
+            'oro'          => $activeSubsForStats->filter(fn($s) => optional($s->plan)->slug === 'oro')->count(),
+            'mrr'          => round($activeSubsForStats->sum(function ($s) {
+                if (!$s->plan) return 0;
+                return $s->period === 'annual'
+                    ? ((float) $s->plan->annual_price / 12)
+                    : (float) $s->plan->monthly_price;
+            }), 2),
+        ];
 
         // 3. Historial Individual del Blader (NUEVO)
         $selectedBladerId = $request->input('blader_id');
@@ -308,7 +331,7 @@ class ProfileController extends Controller
         }
 
         return view('profiles.indexAdmin', compact(
-            'profiles', 'allUsers', 'subscriptions', 'selectedBlader',
+            'profiles', 'allUsers', 'subscriptions', 'subStatus', 'subStats', 'selectedBlader',
             'bladerHistory', 'selectedBladerId', 'granCopaEvents',
             'treasuryStats', 'plans', 'regionalStats', 'tournamentBreakdown',
             'arbitrationSummary', 'radarMonth', 'radarYear',
@@ -332,15 +355,28 @@ class ProfileController extends Controller
             'ended_at' => 'nullable|date',
         ]);
 
+        $started = $request->started_at ? Carbon::parse($request->started_at) : now();
+        $ended = $request->ended_at
+            ? Carbon::parse($request->ended_at)
+            : ($request->period === 'annual' ? $started->copy()->addYear() : $started->copy()->addMonth());
+
+        if ($request->status === 'active') {
+            Subscription::where('user_id', $request->user_id)
+                ->where('status', 'active')
+                ->update(['status' => 'canceled']);
+        }
+
         \App\Models\Subscription::create([
             'user_id' => $request->user_id,
             'plan_id' => $request->plan_id,
             'period' => $request->period,
             'status' => $request->status,
             'paypal_subscription_id' => $request->paypal_subscription_id,
-            'started_at' => $request->started_at ?? now(),
-            'ended_at' => $request->ended_at,
+            'started_at' => $started,
+            'ended_at' => $ended,
         ]);
+
+        app(SubscriptionService::class)->forgetSupportersCache();
 
         return back()->with('success', 'Suscripción creada correctamente.');
     }
@@ -362,6 +398,7 @@ class ProfileController extends Controller
         ]);
 
         $sub->update($validated);
+        app(SubscriptionService::class)->forgetSupportersCache();
 
         return back()->with('success', 'Suscripción actualizada correctamente.');
     }
@@ -373,7 +410,38 @@ class ProfileController extends Controller
         }
 
         \App\Models\Subscription::findOrFail($id)->delete();
+        app(SubscriptionService::class)->forgetSupportersCache();
         return back()->with('success', 'Suscripción eliminada.');
+    }
+
+    public function resetSubscriptions(Request $request)
+    {
+        if (!\Illuminate\Support\Facades\Auth::user()->hasRole('admin')) {
+            abort(403, 'Acceso denegado.');
+        }
+
+        $clearSubtitles = $request->boolean('clear_subtitles');
+        $affectedCount = 0;
+
+        DB::transaction(function () use ($clearSubtitles, &$affectedCount) {
+            $query = Subscription::whereIn('status', ['active', 'pending']);
+            $userIds = (clone $query)->pluck('user_id')->unique()->values()->all();
+            $affectedCount = $query->update([
+                'status'     => 'expired',
+                'ended_at'   => now(),
+                'updated_at' => now(),
+            ]);
+
+            if ($clearSubtitles && !empty($userIds)) {
+                Profile::whereIn('user_id', $userIds)
+                    ->whereNotNull('subtitulo')
+                    ->update(['subtitulo' => null]);
+            }
+        });
+
+        app(SubscriptionService::class)->forgetSupportersCache();
+
+        return back()->with('success', "Reset completado: {$affectedCount} suscripciones marcadas como expiradas (esquema BD intacto).");
     }
 
     // Eliminar un registro del historial de un Blader
@@ -481,11 +549,40 @@ class ProfileController extends Controller
             ->orderBy('events.date', 'DESC')
             ->get(['events.*']); // Seleccionamos todas las columnas de la tabla `events`
 
-        $user = Auth::user();
+        $owner = $profile->user()->with(['activeSubscription.plan', 'teams'])->first();
+        $subscriptionService = app(SubscriptionService::class);
+        $subscription = $subscriptionService->getActiveSubscription($owner);
+        $ownerTier = $subscriptionService->getActiveTier($owner);
+        $auraMeta = $subscriptionService->getAuraMeta($ownerTier);
+        $tenureBadge = $subscriptionService->getTenureBadge($subscription);
+        $telemetry = $ownerTier ? $subscriptionService->getPlayerTelemetry($profile->user_id) : null;
+        $scoutReport = ($ownerTier === 'oro' || Auth::user()->hasRole('admin'))
+            ? $subscriptionService->getPersonalScoutReport($profile->user_id)
+            : [];
 
-        $subscription = $user->activeSubscription;
+        $seasonStart = config('sbbl.season_start');
+        $seasonEventsSummary = DB::table('assist_user_event')
+            ->join('events', 'assist_user_event.event_id', '=', 'events.id')
+            ->where('assist_user_event.user_id', $profile->user_id)
+            ->where('events.date', '>=', $seasonStart)
+            ->selectRaw("
+                COUNT(*) as torneos,
+                SUM(CASE WHEN LOWER(puesto) = 'primero' THEN 1 ELSE 0 END) as primeros,
+                SUM(CASE WHEN LOWER(puesto) = 'segundo' THEN 1 ELSE 0 END) as segundos,
+                SUM(CASE WHEN LOWER(puesto) = 'tercero' THEN 1 ELSE 0 END) as terceros
+            ")
+            ->first();
 
-        return view('profiles.show', compact('profile', 'versus', 'eventos', 'invitacionesPendientes', 'currentMonth', 'currentYear', 'subscription'));
+        $seasonRank = $profile->points_x3 > 0
+            ? (Profile::where('points_x3', '>', $profile->points_x3)->count() + 1)
+            : null;
+
+        return view('profiles.show', compact(
+            'profile', 'versus', 'eventos', 'invitacionesPendientes',
+            'currentMonth', 'currentYear', 'subscription',
+            'ownerTier', 'auraMeta', 'tenureBadge', 'telemetry', 'scoutReport',
+            'seasonEventsSummary', 'seasonRank'
+        ));
     }
 
 
@@ -499,98 +596,70 @@ class ProfileController extends Controller
     {
         // Verificar permisos
         if (Auth::user()->profile->id != $profile->id && !Auth::user()->hasRole('admin')) {
-             return redirect()->route('index'); // O mostrar un error 403
+            return redirect()->route('inicio.index');
         }
 
         $regionT = Region::find($profile->region_id);
         $regions = Region::all();
         $provinces = \App\Models\Province::all();
 
-        // =====================================================================
-        // 1. CARGA DINÁMICA DE IMÁGENES DESDE CARPETAS
-        // =====================================================================
-        // Nota: El método auxiliar getImagesFromFolder se define más abajo.
-        // Lee la carpeta public/upload-profiles/Base, public/upload-profiles/BRONCE, etc.
-
-        // --- AVATARES ---
-        $avatarOptions = $this->getImagesFromFolder('Base');
+        // 1. Carga de assets ya existentes en disco (compatible con mayúsculas/minúsculas en Linux/OVH)
+        $avatarOptions = $this->getImagesFromFolder('BASE');
+        if (empty($avatarOptions)) {
+            $avatarOptions = $this->getImagesFromFolder('Base');
+        }
         $bronzeAvatars = $this->getImagesFromFolder('BRONCE');
         $silverAvatars = $this->getImagesFromFolder('PLATA');
         $goldAvatars   = $this->getImagesFromFolder('ORO');
 
-        // Si tuvieras carpetas separadas para la Temporada 2 (S2) y quisieras unirlas
-        // solo para suscriptores, descomenta las líneas siguientes:
-        /*
-        if (Auth::user()->activeSubscription) {
-             $bronzeAvatars = array_merge($bronzeAvatars, $this->getImagesFromFolder('BRONCE_S2'));
-             $silverAvatars = array_merge($silverAvatars, $this->getImagesFromFolder('PLATA_S2'));
-             $goldAvatars   = array_merge($goldAvatars, $this->getImagesFromFolder('ORO_S2'));
+        $marcoOptions = $this->getImagesFromFolder('Marcos/BASE');
+        if (empty($marcoOptions)) {
+            $marcoOptions = $this->getImagesFromFolder('Marcos');
         }
-        */
-
-        // --- MARCOS ---
-        $marcoOptions = $this->getImagesFromFolder('Marcos'); // Marcos base
         $marcoBronce  = $this->getImagesFromFolder('Marcos/BRONCE');
         $marcoPlata   = $this->getImagesFromFolder('Marcos/PLATA');
         $marcoOro     = $this->getImagesFromFolder('Marcos/ORO');
 
-        // --- FONDOS ---
         $fondoOptions = $this->getImagesFromFolder('Fondos');
-        // Si tienes fondos S2 en otra carpeta:
-        // if (Auth::user()->activeSubscription) {
-        //    $fondoOptions = array_merge($fondoOptions, $this->getImagesFromFolder('Fondos_S2'));
-        // }
 
-
-        // =====================================================================
-        // 2. LÓGICA DE EVENTOS ESPECIALES (Copas)
-        // =====================================================================
-        // Mantenemos tu lógica de BD para verificar si ganaron copas
+        // 2. Copas especiales ganadas/participadas
         $copaLloros = DB::table('assist_user_event')
             ->join('events', 'assist_user_event.event_id', '=', 'events.id')
-            ->where('assist_user_event.user_id', Auth::user()->id)
+            ->where('assist_user_event.user_id', $profile->user_id)
             ->whereRaw('LOWER(events.name) LIKE ?', ['%lloro%'])
             ->exists();
 
         $copaLetItRIP = DB::table('assist_user_event')
             ->join('events', 'assist_user_event.event_id', '=', 'events.id')
-            ->where('assist_user_event.user_id', Auth::user()->id)
+            ->where('assist_user_event.user_id', $profile->user_id)
             ->whereRaw('LOWER(events.name) LIKE ?', ['%let it%'])
             ->exists();
 
-        $avatars = []; // Array para los avatares especiales desbloqueados
-
-        // Si tienen alguna copa, leemos la carpeta de exclusivos (ej: 'EXC')
-        // Asegúrate de que la carpeta public/upload-profiles/EXC exista y tenga imágenes.
+        $avatars = [];
         if ($copaLloros || $copaLetItRIP) {
             $avatars = array_merge($avatars, $this->getImagesFromFolder('EXC'));
         }
 
-
-        // =====================================================================
-        // 3. DETERMINAR NIVEL DE SUSCRIPCIÓN (Tu lógica original)
-        // =====================================================================
-        $subscriptionLevel = '';
-        // Prioridad: suscripción activa del usuario
-        if (Auth::user()->activeSubscription) {
-            $subscriptionLevel = 'SUSCRIPCIÓN '.strtoupper(Auth::user()->activeSubscription->plan->name); // Ej: 'SUSCRIPCIÓN ORO'
-        } else {
-            // Fallback: buscar en trofeos
-            $subscriptionTrophy = Auth::user()->profile->trophies->first(function ($trophy) {
-                return stripos($trophy->name, 'SUSCRIPCIÓN') !== false;
-            });
-            if ($subscriptionTrophy) {
-                $subscriptionLevel = $subscriptionTrophy->name;
-            }
-        }
+        // 3. Nivel real de suscripción exclusivamente desde subscriptions (sin fallback heredado de trofeos)
+        $subscriptionService = app(SubscriptionService::class);
+        $subscriptionTier = $subscriptionService->getActiveTier($profile->user);
+        $tierRank = $subscriptionService->getTierRank($profile->user);
+        $auraMeta = $subscriptionService->getAuraMeta($subscriptionTier);
+        $availableSubtitles = $subscriptionService->getSubtitlesForTier($subscriptionTier);
+        $canCustomSubtitle = $tierRank >= 3 || Auth::user()->hasRole('admin');
+        $canUploadAvatar = $tierRank >= 3 || Auth::user()->hasRole('admin');
+        $profileThemes = SubscriptionService::PROFILE_THEMES;
+        $currentTheme = $profile->profile_theme;
 
         return view('profiles.edit', compact(
             'profile', 'regions', 'regionT',
             'avatarOptions', 'bronzeAvatars', 'silverAvatars', 'goldAvatars',
             'marcoOptions', 'marcoBronce', 'marcoPlata', 'marcoOro',
             'fondoOptions',
-            'avatars', // Iconos especiales de copa
-            'subscriptionLevel',
+            'avatars',
+            'subscriptionTier', 'tierRank', 'auraMeta',
+            'availableSubtitles', 'canCustomSubtitle', 'canUploadAvatar',
+            'profileThemes', 'currentTheme',
             'provinces'
         ));
     }
@@ -606,42 +675,109 @@ class ProfileController extends Controller
     {
         $this->authorize('update', $profile);
 
-        // Validar los datos (Añadimos province_id)
-        $data = request()->validate([
-            'nombre' => 'required',
-            'region_id' => 'required',
-            'province_id' => 'nullable|exists:provinces,id', // <-- NUEVO CAMPO
-            'free_agent' => 'nullable|boolean',
-            'fondo' => 'required',
-            'marco' => 'required',
-            'subtitulo' => 'nullable|string',
+        $subscriptionService = app(SubscriptionService::class);
+        $isAdmin = Auth::user()->hasRole('admin');
+        $tier = $subscriptionService->getActiveTier($profile->user);
+        $tierRank = $subscriptionService->getTierRank($profile->user);
+
+        $data = $request->validate([
+            'nombre'        => 'required|string|max:80',
+            'region_id'     => 'required|exists:regions,id',
+            'province_id'   => 'nullable|exists:provinces,id',
+            'free_agent'    => 'nullable|boolean',
+            'fondo'         => 'nullable|string|max:255',
+            'profile_theme' => 'nullable|string|max:40',
+            'marco'         => 'required|string|max:255',
+            'subtitulo'     => 'nullable|string|max:40',
+            'imagen'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'default_img'   => 'nullable|string|max:255',
         ]);
+
+        // Si el usuario eligió una Skin CSS de Perfil Público, la guardamos en profiles.fondo como 'theme:<slug>' (0 cambios BD)
+        $chosenTheme = isset($data['profile_theme']) ? strtolower(trim((string) $data['profile_theme'])) : null;
+        if ($chosenTheme && $chosenTheme !== 'shonen' && isset(SubscriptionService::PROFILE_THEMES[$chosenTheme])) {
+            $reqRank = SubscriptionService::PROFILE_THEMES[$chosenTheme]['min_rank'];
+            if ($isAdmin || $tierRank >= $reqRank) {
+                $data['fondo'] = 'theme:' . $chosenTheme;
+            }
+        } elseif ($chosenTheme === 'shonen' && empty($data['fondo'])) {
+            $data['fondo'] = $profile->fondo && !str_starts_with($profile->fondo, 'theme:')
+                ? $profile->fondo
+                : 'SBBLFondo.png';
+        } elseif (empty($data['fondo'])) {
+            $data['fondo'] = $profile->fondo ?: 'SBBLFondo.png';
+        }
+        unset($data['profile_theme']);
 
         $data['free_agent'] = $request->has('free_agent') ? 1 : 0;
 
-        // Si el usuario sube una imagen
-        if($request['imagen']) {
-            $ruta_imagen = $request['imagen']->store('upload-profiles', 'public');
-            $array_imagen = ['imagen' => $ruta_imagen];
-        } elseif ($request['default_img']) {
-            $array_imagen = ['imagen' => 'upload-profiles/'.$request['default_img']];
+        // Validación en servidor de subtítulos según nivel real de suscripción
+        $rawSubtitulo = isset($data['subtitulo']) ? trim(strip_tags($data['subtitulo'])) : null;
+        if (!$isAdmin) {
+            if ($tierRank === 0) {
+                $data['subtitulo'] = null;
+            } elseif ($tierRank === 1 || $tierRank === 2) {
+                $allowedSubtitles = $subscriptionService->getSubtitlesForTier($tier);
+                $data['subtitulo'] = ($rawSubtitulo && in_array($rawSubtitulo, $allowedSubtitles, true))
+                    ? $rawSubtitulo
+                    : null;
+            } else {
+                $data['subtitulo'] = $rawSubtitulo !== '' ? mb_substr($rawSubtitulo, 0, 40) : null;
+            }
+        } else {
+            $data['subtitulo'] = $rawSubtitulo !== '' ? mb_substr($rawSubtitulo, 0, 40) : null;
         }
 
-        // Asignar nombre
-        auth()->user()->name = $data['nombre'];
-        auth()->user()->save();
+        // Validación en servidor de marcos (bloquear marcos de nivel superior si no corresponde)
+        if (!$isAdmin) {
+            $marcoUpper = strtoupper((string) $data['marco']);
+            if (str_contains($marcoUpper, 'MARCOS/ORO/') && $tierRank < 3 && $data['marco'] !== $profile->marco) {
+                $data['marco'] = $profile->marco ?: 'Marcos/BaseBlue.png';
+            } elseif (str_contains($marcoUpper, 'MARCOS/PLATA/') && $tierRank < 2 && $data['marco'] !== $profile->marco) {
+                $data['marco'] = $profile->marco ?: 'Marcos/BaseBlue.png';
+            } elseif (str_contains($marcoUpper, 'MARCOS/BRONCE/') && $tierRank < 1 && $data['marco'] !== $profile->marco) {
+                $data['marco'] = $profile->marco ?: 'Marcos/BaseBlue.png';
+            }
+        }
 
-        // Eliminar nombre de $data
-        unset($data['nombre']);
+        // Subida de avatar personalizado (exclusivo Aura Oro / Admin) o selección de catálogo
+        $array_imagen = [];
+        if ($request->hasFile('imagen')) {
+            if ($tierRank >= 3 || $isAdmin) {
+                $ruta_imagen = $request->file('imagen')->store('upload-profiles/custom', 'public');
+                $array_imagen = ['imagen' => $ruta_imagen];
+            } else {
+                return back()->withInput()->withErrors([
+                    'imagen' => 'Subir tu propio avatar personalizado requiere suscripción Aura Oro.',
+                ]);
+            }
+        } elseif (!empty($data['default_img'])) {
+            $selImg = (string) $data['default_img'];
+            $selUpper = strtoupper($selImg);
+            $allowedAvatar = $isAdmin
+                || $profile->imagen === 'upload-profiles/' . $selImg
+                || $profile->imagen === $selImg
+                || str_starts_with($selUpper, 'BASE/')
+                || str_starts_with($selUpper, 'EXC/')
+                || (str_starts_with($selUpper, 'BRONCE/') && $tierRank >= 1)
+                || (str_starts_with($selUpper, 'PLATA/') && $tierRank >= 2)
+                || (str_starts_with($selUpper, 'ORO/') && $tierRank >= 3);
 
-        // Asignar biografía, imagen, provincia y opciones personalizadas
-        auth()->user()->profile()->update(array_merge(
-            $data,
-            $array_imagen ?? []
-        ));
+            if ($allowedAvatar) {
+                $array_imagen = ['imagen' => 'upload-profiles/' . $selImg];
+            }
+        }
 
-        // Redirigir al perfil actualizado
-        return redirect()->action('App\Http\Controllers\ProfileController@show', $profile);
+        $ownerUser = $profile->user;
+        $ownerUser->name = $data['nombre'];
+        $ownerUser->save();
+
+        unset($data['nombre'], $data['imagen'], $data['default_img']);
+
+        Profile::where('id', $profile->id)->update(array_merge($data, $array_imagen));
+        $subscriptionService->forgetSupportersCache();
+
+        return redirect()->route('profiles.show', $profile)->with('success', 'Perfil actualizado correctamente.');
     }
 
 
@@ -770,10 +906,23 @@ class ProfileController extends Controller
 
     $regionsWithProvinces = \App\Models\Region::with('provinces')->orderBy('name')->get();
 
+    $allRankingUserIds = collect()
+        ->merge($bladers_points->pluck('user_id'))
+        ->merge($bladers_points_s2->pluck('user_id'))
+        ->merge($bladers_points_s3->pluck('user_id'))
+        ->merge($bladers_points_x1->pluck('user_id'))
+        ->merge($bladers_points_x2->pluck('user_id'))
+        ->merge($bladers_points_x3->pluck('user_id'))
+        ->unique()
+        ->values()
+        ->all();
+
+    $activeTiersMap = app(SubscriptionService::class)->getActiveTiersByUserIds($allRankingUserIds);
+
     return view('profiles.ranking', compact(
         'bladers_points', 'bladers_points_s2', 'bladers_points_s3',
         'bladers_points_x1', 'bladers_points_x2', 'bladers_points_x3',
-        'limit', 'region', 'province', 'regionsWithProvinces'
+        'limit', 'region', 'province', 'regionsWithProvinces', 'activeTiersMap'
     ));
 }
 
@@ -781,77 +930,226 @@ class ProfileController extends Controller
 
     public function wrapped(Profile $profile)
     {
-        $primerTorneo = DB::table('assist_user_event')
-            ->where('user_id', $profile->id)
-            ->where('event_id', '>=', 190)
-            ->orderBy('id', 'asc')
-            ->first();
+        $viewer = Auth::user();
+        $subscriptionService = app(SubscriptionService::class);
+        $isOwnerOrAdmin = ($viewer && ($viewer->id === $profile->user_id || $viewer->hasRole('admin')));
 
-        if ($primerTorneo) {
-            $datosTorneo = Event::with('region')
-                ->find($primerTorneo->event_id);
-        } else {
-            $datosTorneo = null;
+        if (!$isOwnerOrAdmin) {
+            abort(403, 'Solo puedes consultar tu propio SBBL Wrapped.');
         }
 
-        $numeroTorneos = DB::table('assist_user_event')
-            ->where('user_id', $profile->id)
-            ->whereNotNull('puesto') // Asegura que 'puesto' no sea null
-            ->where('puesto', '!=', 'nopresentado')
-            ->where('event_id', '>=', 190)
-            ->orderBy('id', 'asc')
-            ->count();
+        if (!$viewer->hasRole('admin') && !$subscriptionService->hasAtLeast($viewer, 'oro')) {
+            return redirect()->route('planes.index')
+                ->with('error', 'El SBBL Wrapped de Temporada bajo demanda es una función exclusiva de Aura Oro.');
+        }
 
-        $torneosGanados = DB::table('assist_user_event')
-            ->where('user_id', $profile->id)
-            ->where('puesto', 'primero')
-            ->where('event_id', '>=', 190)
-            ->orderBy('id', 'asc')
-            ->count();
+        $userId = $profile->user_id;
+        $seasonStart = config('sbbl.season_start', '2026-09-01');
 
-        $mejorCombo = TournamentResult::where('user_id', $profile->id)
-            ->select(DB::raw('blade, ratchet, bit, SUM(puntos_ganados) as total_puntos_ganados, SUM(puntos_perdidos) as total_puntos_perdidos'))
-            ->groupBy('blade', 'ratchet', 'bit')
-            ->orderBy(DB::raw('SUM(victorias)'), 'desc')
+        $primerTorneo = DB::table('assist_user_event as aue')
+            ->join('events as e', 'aue.event_id', '=', 'e.id')
+            ->where('aue.user_id', $userId)
+            ->where('e.date', '>=', $seasonStart)
+            ->orderBy('e.date', 'asc')
+            ->select('e.id as event_id')
             ->first();
 
-        $peorCombo = TournamentResult::where('user_id', $profile->id)
-            ->select(DB::raw('blade, ratchet, bit, SUM(puntos_ganados) as total_puntos_ganados, SUM(puntos_perdidos) as total_puntos_perdidos'))
-            ->groupBy('blade', 'ratchet', 'bit')
-            ->orderBy(DB::raw('SUM(derrotas)'), 'desc')
-            ->first();
+        $datosTorneo = $primerTorneo ? Event::with('region')->find($primerTorneo->event_id) : null;
 
-        return view('profiles.wrapped', compact('profile', 'datosTorneo', 'numeroTorneos', 'torneosGanados', 'mejorCombo', 'peorCombo'));
+        $numeroTorneos = DB::table('assist_user_event as aue')
+            ->join('events as e', 'aue.event_id', '=', 'e.id')
+            ->where('aue.user_id', $userId)
+            ->where('e.date', '>=', $seasonStart)
+            ->whereNotNull('aue.puesto')
+            ->whereNotIn('aue.puesto', ['nopresentado', 'dropped', ''])
+            ->count();
+
+        $torneosGanados = DB::table('assist_user_event as aue')
+            ->join('events as e', 'aue.event_id', '=', 'e.id')
+            ->where('aue.user_id', $userId)
+            ->where('e.date', '>=', $seasonStart)
+            ->whereRaw('LOWER(aue.puesto) = ?', ['primero'])
+            ->count();
+
+        $puntosTemporada = (int) DB::table('points_log as pl')
+            ->join('events as e', 'pl.event_id', '=', 'e.id')
+            ->where('pl.user_id', $userId)
+            ->where('pl.modo', '!=', 'fantasy_reward')
+            ->where('e.date', '>=', $seasonStart)
+            ->sum('pl.puntos');
+
+        // Mejor y peor combo desde match_battles (con fallback a tournament_results)
+        $mejorCombo = DB::selectOne("
+            SELECT c.blade, c.ratchet, c.bit,
+                   COUNT(*) as total_victorias,
+                   SUM(LEAST(3, GREATEST(1, mb.points_awarded))) as total_puntos_ganados
+            FROM match_battles mb
+            JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+            JOIN events e ON tm.event_id = e.id
+            JOIN tournament_results c ON c.id = CASE
+                WHEN mb.winner_id = tm.player1_id THEN mb.player1_combo_id
+                ELSE mb.player2_combo_id
+            END
+            WHERE mb.winner_id = ?
+              AND e.date >= ?
+              AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
+              AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%'
+            GROUP BY c.blade, c.ratchet, c.bit
+            ORDER BY total_puntos_ganados DESC, total_victorias DESC
+            LIMIT 1
+        ", [$userId, $seasonStart]);
+
+        $peorCombo = DB::selectOne("
+            SELECT c.blade, c.ratchet, c.bit,
+                   COUNT(*) as total_derrotas,
+                   SUM(LEAST(3, GREATEST(1, mb.points_awarded))) as total_puntos_perdidos
+            FROM match_battles mb
+            JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+            JOIN events e ON tm.event_id = e.id
+            JOIN tournament_results c ON c.id = CASE
+                WHEN mb.winner_id = tm.player1_id THEN mb.player2_combo_id
+                ELSE mb.player1_combo_id
+            END
+            WHERE mb.winner_id IS NOT NULL
+              AND mb.winner_id != ?
+              AND (tm.player1_id = ? OR tm.player2_id = ?)
+              AND e.date >= ?
+              AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
+              AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%'
+            GROUP BY c.blade, c.ratchet, c.bit
+            ORDER BY total_puntos_perdidos DESC, total_derrotas DESC
+            LIMIT 1
+        ", [$userId, $userId, $userId, $seasonStart]);
+
+        $telemetry = $subscriptionService->getPlayerTelemetry($userId);
+
+        return view('profiles.wrapped', compact(
+            'profile', 'datosTorneo', 'numeroTorneos', 'torneosGanados',
+            'puntosTemporada', 'mejorCombo', 'peorCombo', 'telemetry'
+        ));
+    }
+
+    /**
+     * Exportación CSV de historial de torneos y combates de la temporada (Exclusivo Aura Oro / Admin).
+     */
+    public function exportHistoryCsv(Profile $profile)
+    {
+        $viewer = Auth::user();
+        $subscriptionService = app(SubscriptionService::class);
+
+        if (!$viewer || ($viewer->id !== $profile->user_id && !$viewer->hasRole('admin'))) {
+            abort(403, 'Acceso denegado.');
+        }
+
+        if (!$viewer->hasRole('admin') && !$subscriptionService->hasAtLeast($viewer, 'oro')) {
+            return redirect()->route('planes.index')
+                ->with('error', 'La exportación CSV de tu historial competitivo es exclusiva de Aura Oro.');
+        }
+
+        $userId = $profile->user_id;
+        $seasonStart = config('sbbl.season_start', '2026-09-01');
+
+        $rows = DB::select("
+            SELECT
+                e.date as fecha,
+                e.name as evento,
+                e.beys as tipo_evento,
+                tm.round_number as ronda,
+                tm.bracket_type as fase,
+                CASE WHEN tm.player1_id = ? THEN u2.name ELSE u1.name END as rival,
+                CASE WHEN mb.winner_id = ? THEN 'VICTORIA' ELSE 'DERROTA' END as resultado,
+                mb.finish_type as tipo_finish,
+                LEAST(3, GREATEST(1, mb.points_awarded)) as puntos,
+                CONCAT_WS(' ', my_c.blade, my_c.ratchet, my_c.bit) as mi_combo,
+                CONCAT_WS(' ', riv_c.blade, riv_c.ratchet, riv_c.bit) as combo_rival
+            FROM match_battles mb
+            JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+            JOIN events e ON tm.event_id = e.id
+            LEFT JOIN users u1 ON tm.player1_id = u1.id
+            LEFT JOIN users u2 ON tm.player2_id = u2.id
+            LEFT JOIN tournament_results my_c ON my_c.id = CASE WHEN tm.player1_id = ? THEN mb.player1_combo_id ELSE mb.player2_combo_id END
+            LEFT JOIN tournament_results riv_c ON riv_c.id = CASE WHEN tm.player1_id = ? THEN mb.player2_combo_id ELSE mb.player1_combo_id END
+            WHERE (tm.player1_id = ? OR tm.player2_id = ?)
+              AND e.date >= ?
+              AND mb.winner_id IS NOT NULL
+              AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
+            ORDER BY e.date DESC, tm.id DESC, mb.id DESC
+        ", [$userId, $userId, $userId, $userId, $userId, $userId, $seasonStart]);
+
+        $filename = 'sbbl-historial-' . $this->toSlug($profile->user->name) . '-' . now()->format('Ymd') . '.csv';
+
+        return response()->streamDownload(function () use ($rows) {
+            $out = fopen('php://output', 'w');
+            // BOM UTF-8 para compatibilidad directa con Excel
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Fecha', 'Torneo', 'Tipo', 'Ronda', 'Fase', 'Rival', 'Resultado', 'Finish', 'Puntos', 'Mi Combo', 'Combo Rival'], ';');
+            foreach ($rows as $r) {
+                fputcsv($out, [
+                    $r->fecha,
+                    $r->evento,
+                    $r->tipo_evento,
+                    $r->ronda,
+                    $r->fase,
+                    $r->rival ?: 'Desconocido',
+                    $r->resultado,
+                    strtoupper((string) $r->tipo_finish),
+                    $r->puntos,
+                    trim((string) $r->mi_combo) ?: '-',
+                    trim((string) $r->combo_rival) ?: '-',
+                ], ';');
+            }
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /**
+     * Resumen JSON para generar la Tarjeta Post-Torneo en PNG (Aura Plata+ o Admin).
+     */
+    public function getTournamentCardSummary(Profile $profile, Event $event)
+    {
+        $viewer = Auth::user();
+        $subscriptionService = app(SubscriptionService::class);
+
+        if (!$viewer || ($viewer->id !== $profile->user_id && !$viewer->hasRole('admin'))) {
+            return response()->json(['success' => false, 'message' => 'Acceso denegado.'], 403);
+        }
+
+        if (!$viewer->hasRole('admin') && !$subscriptionService->hasAtLeast($viewer, 'plata')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La Tarjeta Post-Torneo en PNG está reservada a suscriptores Aura Plata o superior.',
+            ], 403);
+        }
+
+        $summary = $subscriptionService->getTournamentCardSummary($profile->user_id, $event->id);
+        if (!$summary) {
+            return response()->json(['success' => false, 'message' => 'Evento no encontrado.'], 404);
+        }
+
+        return response()->json(['success' => true, 'summary' => $summary]);
     }
 
     public function rankingPorSplits()
     {
         // Fechas genéricas Temporada 3 (2026-2027)
-        // Puedes cambiar los nombres a la izquierda cuando los decidas.
         $splits = [
-            'Split CX'      => ['2026-09-04', '2026-11-30'],
-            'Split 2'      => ['2026-12-01', '2027-02-28'],
-            'Split 3'      => ['2027-03-01', '2027-05-30'],
+            'Split CX' => ['2026-09-04', '2026-11-30'],
+            'Split 2'  => ['2026-12-01', '2027-02-28'],
+            'Split 3'  => ['2027-03-01', '2027-05-30'],
         ];
 
         $data = [];
         $hoy = \Carbon\Carbon::now()->startOfDay();
-        $activeSplitIndex = 0; // Por defecto empezamos en el primero
+        $activeSplitIndex = 0;
         $index = 0;
+        $splitUserIds = [];
 
         foreach ($splits as $nombre => [$start, $end]) {
-
-            // LÓGICA AUTOMÁTICA DE PESTAÑAS:
-            // Si hoy está entre el inicio y el fin del split, este es el activo.
-            if ($hoy->between($start, $end)) {
-                $activeSplitIndex = $index;
-            } elseif ($hoy->greaterThan($end)) {
-                // Si ya pasamos este split, marcamos este como activo temporalmente.
-                // Así, si la temporada termina, se quedará fijo en el último (Split 5).
+            if ($hoy->between($start, $end) || $hoy->greaterThan($end)) {
                 $activeSplitIndex = $index;
             }
 
-            $data[$nombre] = DB::table('points_log')
+            $rows = DB::table('points_log')
                 ->join('events', 'points_log.event_id', '=', 'events.id')
                 ->join('users', 'points_log.user_id', '=', 'users.id')
                 ->select('users.id', 'users.name', DB::raw('SUM(points_log.puntos) as total_puntos'))
@@ -861,48 +1159,47 @@ class ProfileController extends Controller
                 ->orderByDesc('total_puntos')
                 ->get();
 
+            $data[$nombre] = $rows;
+            foreach ($rows as $r) {
+                $splitUserIds[] = (int) $r->id;
+            }
             $index++;
         }
 
-        // Pasamos a la vista tanto los datos como el número del split activo
-        return view('profiles.splits', compact('data', 'splits', 'activeSplitIndex'));
+        $activeTiersMap = app(SubscriptionService::class)->getActiveTiersByUserIds($splitUserIds);
+
+        return view('profiles.splits', compact('data', 'splits', 'activeSplitIndex', 'activeTiersMap'));
     }
 
 
     public function getDetails($id)
     {
-        $blader = Profile::with('user')
-                        ->findOrFail($id);
-
+        $blader = Profile::with(['user.activeSubscription.plan', 'region'])->findOrFail($id);
         $user = $blader->user;
+        $subscriptionService = app(SubscriptionService::class);
 
-        $team = null;
         $teamName = 'Ninguno';
         $teamLogoData = null;
         $teamPoints = 0;
 
-        // 🔹 Inicializamos las estadísticas
         $torneosJugados = 0;
         $primeros = 0;
         $segundos = 0;
         $terceros = 0;
+        $torneosJugados_x2 = 0;
         $torneosJugados_x1 = 0;
-        $primeros_x1 = 0;
-        $segundos_x1 = 0;
-        $terceros_x1 = 0;
-        $mostrarEstadisticas = false; // Por defecto, no mostrar
+        $mostrarEstadisticas = false;
+        $finishes = null;
+
+        $viewerIsSubscribed = Auth::check() && (
+            $subscriptionService->hasAtLeast(Auth::user(), 'bronce') || Auth::user()->hasRole('admin')
+        );
 
         if ($user) {
-            // 🔸 Comprobamos si el usuario tiene una suscripción activa
-            $suscrito = DB::table('subscriptions')
-                ->where('user_id', Auth::user()->id)
-                ->where('status', 'active')
-                ->exists();
-
-            if ($suscrito) {
+            if ($viewerIsSubscribed) {
                 $mostrarEstadisticas = true;
 
-                // 🔹 Contar los eventos de la temporada activa
+                // Temporada 3 activa
                 $bladerData = DB::table('assist_user_event')
                     ->join('events', 'assist_user_event.event_id', '=', 'events.id')
                     ->where('assist_user_event.user_id', $user->id)
@@ -911,35 +1208,35 @@ class ProfileController extends Controller
                     ->get();
 
                 $torneosJugados = $bladerData->count();
-                $primeros = $bladerData->where('puesto', 'primero')->count();
-                $segundos = $bladerData->where('puesto', 'segundo')->count();
-                $terceros = $bladerData->where('puesto', 'tercero')->count();
+                $primeros = $bladerData->filter(fn($r) => strtolower((string) $r->puesto) === 'primero')->count();
+                $segundos = $bladerData->filter(fn($r) => strtolower((string) $r->puesto) === 'segundo')->count();
+                $terceros = $bladerData->filter(fn($r) => strtolower((string) $r->puesto) === 'tercero')->count();
 
-                $bladerData_x1 = DB::table('assist_user_event')
+                // Temporada 2 (25/26)
+                $torneosJugados_x2 = DB::table('assist_user_event')
                     ->join('events', 'assist_user_event.event_id', '=', 'events.id')
                     ->where('assist_user_event.user_id', $user->id)
-                    ->where('events.date', '>', '2024-06-01')
-                    ->where('events.date', '<', '2025-06-23')
-                    ->select('assist_user_event.puesto')
-                    ->get();
+                    ->whereBetween('events.date', ['2025-09-01', '2026-08-31'])
+                    ->count();
 
-                $torneosJugados_x1 = $bladerData_x1->count();
-                $primeros_x1 = $bladerData_x1->where('puesto', 'primero')->count();
-                $segundos_x1 = $bladerData_x1->where('puesto', 'segundo')->count();
-                $terceros_x1 = $bladerData_x1->where('puesto', 'tercero')->count();
+                // Temporada 1 (24/25)
+                $torneosJugados_x1 = DB::table('assist_user_event')
+                    ->join('events', 'assist_user_event.event_id', '=', 'events.id')
+                    ->where('assist_user_event.user_id', $user->id)
+                    ->whereBetween('events.date', ['2024-06-01', '2025-06-30'])
+                    ->count();
+
+                $telemetry = $subscriptionService->getPlayerTelemetry($user->id);
+                $finishes = $telemetry['finishes'];
             }
 
-            // 🔹 Datos del equipo
             $teamData = DB::table('team_user')
-                        ->where('user_id', $user->id)
-                        ->select('team_id')
-                        ->first();
+                ->where('user_id', $user->id)
+                ->select('team_id')
+                ->first();
 
             if ($teamData) {
-                $team = DB::table('teams')
-                        ->where('id', $teamData->team_id)
-                        ->first();
-
+                $team = DB::table('teams')->where('id', $teamData->team_id)->first();
                 if ($team) {
                     $teamName = $team->name;
                     $teamLogoData = $team->logo;
@@ -949,30 +1246,29 @@ class ProfileController extends Controller
         }
 
         return response()->json([
-            'nombre' => $blader->user->name,
-            'region' => $blader->region->name ?? 'No definida',
-            'puntos_x1' => $blader->points_x1 ?? 0,
-            'puntos_x2' => $blader->points_x2 ?? 0,
-            'puntos_x3' => $blader->points_x3 ?? 0,
-            'subtitulo' => $blader->subtitulo,
-            'imagen' => asset('storage/' . ($blader->imagen ?? 'upload-profiles/Base/DranDagger.webp')),
-            'marco' => asset('storage/' . ($blader->marco ?? 'upload-profiles/Marcos/BaseBlue.png')),
-            'free_agent' => $blader->free_agent ? 'Sí' : 'No',
-            'equipo_nombre' => $teamName,
-            'equipo_logo_b64' => $teamLogoData,
-            'equipo_puntos' => $teamPoints,
-
-            // 🔹 Solo si está suscrito
+            'user_id'              => $blader->user_id,
+            'nombre'               => $blader->user->name,
+            'region'               => $blader->region->name ?? 'No definida',
+            'puntos_x1'            => $blader->points_x1 ?? 0,
+            'puntos_x2'            => $blader->points_x2 ?? 0,
+            'puntos_x3'            => $blader->points_x3 ?? 0,
+            'subtitulo'            => $blader->subtitulo,
+            'imagen'               => $blader->avatar_url,
+            'marco'                => $blader->marco_url,
+            'aura_tier'            => $subscriptionService->getActiveTier($user),
+            'free_agent'           => $blader->free_agent ? 'Sí' : 'No',
+            'equipo_nombre'        => $teamName,
+            'equipo_logo_b64'      => $teamLogoData,
+            'equipo_puntos'        => $teamPoints,
             'mostrar_estadisticas' => $mostrarEstadisticas,
-            'torneos_jugados' => $torneosJugados,
-            'primeros' => $primeros,
-            'segundos' => $segundos,
-            'terceros' => $terceros,
-            'torneos_jugados_x1' => $torneosJugados_x1,
-            'primeros_x1' => $primeros_x1,
-            'segundos_x1' => $segundos_x1,
-            'terceros_x1' => $terceros_x1,
-            'is_subscribed' => Auth::user()->activeSubscription ? true : false,
+            'torneos_jugados'      => $torneosJugados,
+            'primeros'             => $primeros,
+            'segundos'             => $segundos,
+            'terceros'             => $terceros,
+            'torneos_jugados_x2'   => $torneosJugados_x2,
+            'torneos_jugados_x1'   => $torneosJugados_x1,
+            'finishes'             => $finishes,
+            'is_subscribed'        => $viewerIsSubscribed,
         ]);
     }
 
@@ -1041,6 +1337,7 @@ public function showPublic($slug)
 
     // 2. Carga de datos
     $user = User::with(array(
+        'activeSubscription.plan',
         'profile.region',
         'profile.trophies',
         'teams',
@@ -1081,10 +1378,12 @@ public function showPublic($slug)
         $fecha = \Carbon\Carbon::parse($e->date);
         $tempNombre = 'Otras';
 
-        if ($fecha->between('2024-07-01', '2025-06-30')) {
-            $tempNombre = 'Temporada 1';
-        } elseif ($fecha->between('2025-09-01', '2026-05-31')) {
+        if ($fecha->greaterThanOrEqualTo(config('sbbl.season_start', '2026-09-01'))) {
+            $tempNombre = 'Temporada 3';
+        } elseif ($fecha->between('2025-09-01', '2026-08-31')) {
             $tempNombre = 'Temporada 2';
+        } elseif ($fecha->between('2024-07-01', '2025-06-30')) {
+            $tempNombre = 'Temporada 1';
         }
 
         if (!isset($statsPorTemporada[$tempNombre])) {
@@ -1211,14 +1510,34 @@ public function showPublic($slug)
     }
 
     // --- RESULTADO FINAL ---
-    $primerosPuntos = 0;
-    $primeraTemp = $statsPorTemporada->first();
-    if ($primeraTemp) {
-        $primerosPuntos = $primeraTemp['puntos'];
-    }
+    $primerosPuntos = $user->profile->points_x3 ?? 0;
+
+    $subscriptionService = app(SubscriptionService::class);
+    $ownerSub = $subscriptionService->getActiveSubscription($user);
+    $ownerTier = $subscriptionService->getActiveTier($user);
+    $auraMeta = $subscriptionService->getAuraMeta($ownerTier);
+    $tenureBadge = $subscriptionService->getTenureBadge($ownerSub);
+    $telemetry = $ownerTier ? $subscriptionService->getPlayerTelemetry($userId) : null;
+    $signatureDeck = $ownerTier ? $subscriptionService->getSignatureDeck($userId) : [];
+
+    // Validar que el tema CSS del perfil público corresponde al tier actual del dueño
+    $rawTheme = $user->profile ? $user->profile->profile_theme : 'shonen';
+    $themeMinRank = SubscriptionService::PROFILE_THEMES[$rawTheme]['min_rank'] ?? 99;
+    $profileTheme = (($auraMeta['rank'] ?? 0) >= $themeMinRank) ? $rawTheme : 'shonen';
+
+    $seasonRank = ($user->profile && $user->profile->points_x3 > 0)
+        ? (Profile::where('points_x3', '>', $user->profile->points_x3)->count() + 1)
+        : null;
 
     return view('profiles.public', array(
         'user' => $user,
+        'ownerTier' => $ownerTier,
+        'auraMeta' => $auraMeta,
+        'tenureBadge' => $tenureBadge,
+        'telemetry' => $telemetry,
+        'signatureDeck' => $signatureDeck,
+        'profileTheme' => $profileTheme,
+        'seasonRank' => $seasonRank,
         'statsPorTemporada' => $statsPorTemporada,
         'totalTorneos' => $totalTorneos,
         'totalVictorias' => $totalVictorias,

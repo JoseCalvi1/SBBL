@@ -88,6 +88,8 @@ Route::domain($dominio)->group(function () {
     Route::get('/random-combo-generator', [InicioController::class, 'combo'])->name('inicio.combo');
     Route::get('/rules', [InicioController::class, 'rules'])->name('inicio.rules');
     Route::get('/policy-privacy', [InicioController::class, 'privacy'])->name('inicio.privacy');
+Route::get('/aviso-legal', [InicioController::class, 'legal'])->name('inicio.legal');
+Route::get('/copa-3-to-1', [InicioController::class, 'copa3to1'])->name('inicio.copa3to1');
     Route::get('/politica-cookies', fn() => view('inicio.cookies'))->name('politica.cookies');
     Route::get('/contact-us', [InicioController::class, 'contact'])->name('inicio.contact');
     Route::post('/contacto', [InicioController::class, 'enviar'])->name('contacto.enviar');
@@ -96,7 +98,7 @@ Route::domain($dominio)->group(function () {
     Route::get('/salon-de-la-fama-beyblade', [InicioController::class, 'halloffame'])->name('inicio.halloffame');
     Route::get('/resumen-semanal', [InicioController::class, 'resumen_semanal'])->name('inicio.resumen_semanal');
     Route::get('/combates', [InicioController::class, 'eventstats'])->name('combates');
-    Route::get('/subscriptions', [InicioController::class, 'suscriptions'])->name('subscriptions');
+    Route::get('/subscriptions', fn() => redirect()->route('planes.index', [], 301))->name('subscriptions');
     Route::get('/planes', [PlanController::class, 'index'])->name('planes.index');
 
     // Nacional (Ranking)
@@ -175,6 +177,8 @@ Route::domain($dominio)->group(function () {
     Route::get('/rankings', [ProfileController::class, 'ranking'])->name('profiles.ranking');
     Route::get('/ranking-splits', [ProfileController::class, 'rankingPorSplits'])->name('profiles.splits');
     Route::get('/wrapped/{profile}', [ProfileController::class, 'wrapped'])->name('profiles.wrapped');
+    Route::get('/profiles/{profile}/export', [ProfileController::class, 'exportHistoryCsv'])->name('profiles.export');
+    Route::get('/profiles/{profile}/tournament-card/{event}', [ProfileController::class, 'getTournamentCardSummary'])->name('profiles.tournament_card');
     Route::get('/bladers/{id}/details', [ProfileController::class, 'getDetails'])->name('blader.details');
     Route::get('/blader/{slug}', [ProfileController::class, 'showPublic'])
         ->name('blader.public')
@@ -263,6 +267,7 @@ Route::domain($dominio)->group(function () {
     Route::get('/beyblade-database/collection', [BeybladeCollectionController::class, 'index'])->name('collection.index');
     Route::post('/beyblade-database/collection/store', [BeybladeCollectionController::class, 'store'])->name('collection.store');
     Route::put('/collection/{id}', [BeybladeCollectionController::class, 'update'])->name('collection.update');
+    Route::patch('/collection/{id}/quantity', [BeybladeCollectionController::class, 'updateQuantity'])->name('collection.quantity');
     Route::delete('/collection/{id}', [BeybladeCollectionController::class, 'destroy'])->name('collection.destroy');
     Route::post('/collection/bulk-destroy', [BeybladeCollectionController::class, 'bulkDestroy'])->name('collection.bulk_destroy');
 
@@ -363,6 +368,7 @@ Route::domain($dominio)->group(function () {
         Route::delete('/admin/inventory/{id}', [InventoryController::class, 'destroy'])->name('admin.inventory.destroy');
 
         Route::get('/dashboard/admin/treasury', [TreasuryController::class, 'index'])->name('admin.treasury.index');
+        Route::get('/dashboard/admin/treasury/documents', [TreasuryController::class, 'documents'])->name('admin.treasury.documents');
         Route::post('/admin/treasury/income', [TreasuryController::class, 'storeIncome'])->name('admin.treasury.income.store');
         Route::post('/admin/treasury/expense', [TreasuryController::class, 'storeExpense'])->name('admin.treasury.expense.store');
         Route::put('/admin/treasury/{log}/refund', [TreasuryController::class, 'markRefunded'])->name('admin.treasury.refund');
@@ -386,6 +392,7 @@ Route::domain($dominio)->group(function () {
         Route::post('/admin/suscripciones', [ProfileController::class, 'storeSubscription'])->name('admin.subscriptions.store');
         Route::put('/admin/suscripciones/{id}', [ProfileController::class, 'updateSubscription'])->name('admin.subscriptions.update');
         Route::delete('/admin/suscripciones/{id}', [ProfileController::class, 'destroySubscription'])->name('admin.subscriptions.destroy');
+        Route::post('/admin/suscripciones/reset', [ProfileController::class, 'resetSubscriptions'])->name('admin.subscriptions.reset');
 
         Route::put('/profiles/update-roles/{user}', [ProfileController::class, 'updateRoles'])->name('profiles.updateRoles');
 

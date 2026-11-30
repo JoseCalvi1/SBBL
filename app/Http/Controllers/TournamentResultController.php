@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\TournamentResult;
 use App\Services\Analytics\BeyLabService;
+use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -123,14 +124,29 @@ class TournamentResultController extends Controller
             Auth::check() ? (int) Auth::id() : null
         );
 
+        $user = Auth::user();
+        $viewData['canAccessBeyLabPro'] = $user && (
+            $user->hasRole('admin') || app(SubscriptionService::class)->hasAtLeast($user, 'plata')
+        );
+
         return view('inicio.stats', $viewData);
     }
 
     /**
-     * GRÁFICO DE EVOLUCIÓN MENSUAL DE UN COMBO (WINRATE % Y VOLUMEN POR MES)
+     * GRÁFICO DE EVOLUCIÓN MENSUAL DE UN COMBO (WINRATE % Y VOLUMEN POR MES) — Reservado a Aura Plata+
      */
     public function getComboTrend(Request $request, BeyLabService $beyLabService)
     {
+        $user = Auth::user();
+        if (!$user || (!$user->hasRole('admin') && !app(SubscriptionService::class)->hasAtLeast($user, 'plata'))) {
+            return response()->json([
+                'success'     => false,
+                'locked'      => true,
+                'message'     => 'La evolución histórica y tendencias de combos está reservada a suscriptores Aura Plata o superior.',
+                'upgrade_url' => route('planes.index'),
+            ], 403);
+        }
+
         $result = $beyLabService->getComboTrend(
             $request->query('blade'),
             $request->query('ratchet'),
@@ -141,10 +157,20 @@ class TournamentResultController extends Controller
     }
 
     /**
-     * MÓDULO CARA A CARA ENTRE JUGADORES (PLAYER VS PLAYER H2H)
+     * MÓDULO CARA A CARA ENTRE JUGADORES (PLAYER VS PLAYER H2H) — Reservado a Aura Plata+
      */
     public function getPlayerH2H(Request $request, BeyLabService $beyLabService)
     {
+        $user = Auth::user();
+        if (!$user || (!$user->hasRole('admin') && !app(SubscriptionService::class)->hasAtLeast($user, 'plata'))) {
+            return response()->json([
+                'success'     => false,
+                'locked'      => true,
+                'message'     => 'El comparador Cara a Cara (H2H) está reservado a suscriptores Aura Plata o superior.',
+                'upgrade_url' => route('planes.index'),
+            ], 403);
+        }
+
         $p1Id = (int) $request->query('p1');
         $p2Id = (int) $request->query('p2');
 

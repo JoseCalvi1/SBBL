@@ -92,9 +92,18 @@
     </div>
     
     <!-- Jugador 1 -->
+    @php
+        $p1Aura = (!$isTeam && $p1Id && isset($auraTiers[$p1Id])) ? $auraTiers[$p1Id] : null;
+        $p2Aura = (!$isTeam && $p2Id && isset($auraTiers[$p2Id])) ? $auraTiers[$p2Id] : null;
+    @endphp
     <div class="flex justify-between items-center px-2.5 py-1.5 border-b border-gray-800/80 {{ $w1 ? $bgWinner : '' }}">
         <span class="text-[11px] font-bold truncate pr-2 {{ $w1 ? 'text-white' : ($p1Id ? 'text-gray-300' : $placeholderColor) }}">
-            @if($w1)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif{{ $p1 }}
+            @if($w1)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif
+            @if($p1Aura)
+                @include('partials.aura-name', ['name' => $p1, 'tier' => $p1Aura])
+            @else
+                {{ $p1 }}
+            @endif
         </span>
         <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded {{ $w1 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s1 }}</span>
     </div>
@@ -102,7 +111,12 @@
     <!-- Jugador 2 -->
     <div class="flex justify-between items-center px-2.5 py-1.5 {{ $w2 ? $bgWinner : '' }}">
         <span class="text-[11px] font-bold truncate pr-2 {{ $w2 ? 'text-white' : ($p2Id ? 'text-gray-300' : $placeholderColor) }}">
-            @if($w2)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif{{ $p2 }}
+            @if($w2)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif
+            @if($p2Aura)
+                @include('partials.aura-name', ['name' => $p2, 'tier' => $p2Aura])
+            @else
+                {{ $p2 }}
+            @endif
         </span>
         <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded {{ $w2 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s2 }}</span>
     </div>

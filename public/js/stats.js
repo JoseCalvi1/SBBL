@@ -85,12 +85,19 @@
         const modal = new bootstrap.Modal(document.getElementById('comboTrendModal'));
         modal.show();
 
+        const ctx = document.getElementById('chartComboTrendCanvas');
+        if (!ctx || (window.SBBL_CONFIG && window.SBBL_CONFIG.canAccessBeyLabPro === false)) {
+            return;
+        }
+
         try {
             const res = await fetch(`/beyblade-database/stats/combo-trend?blade=${encodeURIComponent(blade)}&ratchet=${encodeURIComponent(ratchet)}&bit=${encodeURIComponent(bit)}`);
+            if (res.status === 403) {
+                return;
+            }
             const data = await res.json();
             const timeline = data.timeline || [];
 
-            const ctx = document.getElementById('chartComboTrendCanvas');
             if (comboTrendChartInstance) comboTrendChartInstance.destroy();
 
             comboTrendChartInstance = new Chart(ctx, {
@@ -969,3 +976,27 @@
             alert("Error al generar la imagen.");
         });
     }
+
+    // Precarga automática de Deck 3on3 enviado desde Mi Arsenal (/beyblade-database/collection)
+    document.addEventListener('DOMContentLoaded', function () {
+        try {
+            const prefillRaw = localStorage.getItem('sbbl_prefill_lab_deck');
+            if (!prefillRaw) return;
+            const deck = JSON.parse(prefillRaw);
+            localStorage.removeItem('sbbl_prefill_lab_deck');
+            if (!Array.isArray(deck) || !deck.length) return;
+
+            for (let i = 1; i <= 3; i++) limpiarSlotWebLab('my', i);
+            deck.slice(0, 3).forEach((c, idx) => {
+                const slot = idx + 1;
+                const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = val || ''; };
+                setVal(`wlab_my_blade_${slot}`, c.blade);
+                setVal(`wlab_my_over_${slot}`, c.over_blade);
+                setVal(`wlab_my_assist_${slot}`, c.assist_blade);
+                setVal(`wlab_my_ratchet_${slot}`, c.ratchet);
+                setVal(`wlab_my_bit_${slot}`, c.bit);
+            });
+            validarLegalidadWebLab();
+            switchStatsMainTab('lab');
+        } catch (e) {}
+    });

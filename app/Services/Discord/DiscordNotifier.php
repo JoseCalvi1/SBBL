@@ -209,7 +209,7 @@ class DiscordNotifier
             return;
         }
 
-        if (!in_array($event->beys, ['ranking', 'rankingplus', 'copaespecial1'])) {
+        if (!in_array($event->beys, ['ranking', 'rankingplus', 'copaespecial1', 'copaespecial2'])) {
             return;
         }
 

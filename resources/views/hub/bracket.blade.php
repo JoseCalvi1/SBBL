@@ -8,6 +8,7 @@
     <!-- Tailwind CSS & FontAwesome -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('css/sbbl-auras.css') }}?v=1">
 
     <!-- Librería Panzoom -->
     <script src="https://unpkg.com/@panzoom/panzoom@4.5.1/dist/panzoom.min.js"></script>
@@ -118,6 +119,36 @@
             <button id="btn-tabla" onclick="switchPublicView('tabla')" class="flex-1 py-2.5 px-2 rounded-lg font-bold tracking-widest transition-all text-[11px] sm:text-xs flex items-center justify-center gap-1.5 border">
                 <i class="fas fa-list-ol"></i> <span>CLASIFICACIÓN</span>
             </button>
+        </div>
+
+        {{-- TELEMETRÍA EN DIRECTO DEL TORNEO (SUPPORTERS AURA BRONCE+) --}}
+        <div class="max-w-7xl mx-auto w-full mt-2.5">
+            @if(!empty($canSeeLiveTelemetry) && !empty($liveEventTelemetry))
+                <details class="bg-gray-950/90 border border-yellow-500/40 rounded-lg px-3 py-1.5 text-xs">
+                    <summary class="cursor-pointer font-bold text-yellow-400 flex items-center justify-between select-none">
+                        <span><i class="fas fa-bolt mr-1.5"></i>TELEMETRÍA EN DIRECTO DEL TORNEO ({{ $liveEventTelemetry['total'] }} batallas)</span>
+                        <span class="text-[10px] text-gray-400 uppercase">AURA SUPPORTER</span>
+                    </summary>
+                    <div class="mt-2 pt-2 border-t border-gray-800 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div class="flex flex-wrap gap-2 font-mono font-bold">
+                            <span class="px-2 py-0.5 rounded bg-yellow-950/60 border border-yellow-600/50 text-yellow-300">XTREME: {{ $liveEventTelemetry['xtreme'] }}</span>
+                            <span class="px-2 py-0.5 rounded bg-red-950/60 border border-red-600/50 text-red-300">BURST: {{ $liveEventTelemetry['burst'] }}</span>
+                            <span class="px-2 py-0.5 rounded bg-cyan-950/60 border border-cyan-600/50 text-cyan-300">OVER: {{ $liveEventTelemetry['over'] }}</span>
+                            <span class="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-600/50 text-emerald-300">SPIN: {{ $liveEventTelemetry['spin'] }}</span>
+                        </div>
+                        @if(!empty($liveEventTelemetry['top_blade']))
+                            <div class="text-cyan-300 font-bold">
+                                <i class="fas fa-crown text-yellow-400 mr-1"></i>Blade más letal hoy: <span class="text-white">{{ $liveEventTelemetry['top_blade'] }}</span>
+                            </div>
+                        @endif
+                    </div>
+                </details>
+            @else
+                <div class="bg-gray-950/70 border border-gray-800 rounded-lg px-3 py-1.5 flex items-center justify-between text-[11px] text-gray-400">
+                    <span><i class="fas fa-lock text-yellow-500 mr-1.5"></i>Telemetría en directo del torneo (finishes y Blade más letal) reservada a Supporters.</span>
+                    <a href="{{ route('planes.index') }}" class="text-yellow-400 hover:text-yellow-300 font-bold uppercase ml-2 shrink-0">Ver Aura</a>
+                </div>
+            @endif
         </div>
     </header>
 

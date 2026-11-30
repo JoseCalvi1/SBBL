@@ -193,14 +193,23 @@ class ConquestController extends Controller
         $user = Auth::user();
         if (!$user->active_team) return response()->json([]);
 
-        // Traer últimos 50 mensajes del equipo
-        $messages = TeamChatMessage::with('user:id,name') // Solo traemos nombre para ahorrar
+        // Traer últimos 50 mensajes del equipo + Aura activa en 1 sola consulta
+        $messages = TeamChatMessage::with('user:id,name')
             ->where('team_id', $user->active_team->id)
             ->latest()
             ->take(50)
             ->get()
-            ->reverse() // Para que salgan en orden cronológico
+            ->reverse()
             ->values();
+
+        $tiersMap = app(\App\Services\Subscription\SubscriptionService::class)
+            ->getActiveTiersByUserIds($messages->pluck('user_id')->all());
+
+        $messages->each(function ($msg) use ($tiersMap) {
+            if ($msg->user) {
+                $msg->user->aura_tier = $tiersMap[$msg->user_id] ?? null;
+            }
+        });
 
         return response()->json($messages);
     }
