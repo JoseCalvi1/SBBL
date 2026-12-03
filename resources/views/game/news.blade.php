@@ -21,7 +21,12 @@
             </div>
         </div>
 
-        <div class="mt-4 md:mt-0 flex flex-col items-end">
+        <div class="mt-4 md:mt-0 flex items-center gap-3">
+            @auth
+                <a href="{{ route('conquest.history') }}" class="px-4 py-3 text-xs font-bold uppercase tracking-widest text-yellow-300 bg-yellow-900/20 border border-yellow-500/40 hover:bg-yellow-500 hover:text-black transition-all">
+                    📜 HISTORIAL
+                </a>
+            @endauth
             <a href="{{ route('conquest.map') }}" class="group relative px-6 py-3 font-bold text-white transition-all duration-200 bg-cyan-900/20 border border-cyan-500/50 hover:bg-cyan-500 hover:text-black hover:shadow-[0_0_15px_rgba(6,182,212,0.6)]">
                 <span class="absolute top-0 left-0 w-2 h-2 border-t-2 border-l-2 border-cyan-400 group-hover:border-black"></span>
                 <span class="absolute bottom-0 right-0 w-2 h-2 border-b-2 border-r-2 border-cyan-400 group-hover:border-black"></span>
@@ -39,9 +44,9 @@
                 <div class="text-4xl mb-4 grayscale opacity-30">📡</div>
                 <p class="font-mono text-sm tracking-widest">SIN DATOS DE INTELIGENCIA</p>
                 <p class="text-xs mt-2 text-gray-600">Escaneando frecuencias...</p>
-                {{-- Botón de simulación solo para ti --}}
-                @if(Auth::id() == 1)
-                     <a href="/generar-noticias" class="text-[10px] text-cyan-800 underline mt-4 block">CMD: FORCE_GEN</a>
+                {{-- Botón de simulación solo para Admin --}}
+                @if(Auth::check() && (Auth::user()->hasRole('admin') || Auth::id() == 1))
+                     <a href="{{ route('admin.generate_news') }}" class="text-[10px] text-cyan-800 underline mt-4 block">CMD: FORCE_GEN</a>
                 @endif
             </div>
         @endif

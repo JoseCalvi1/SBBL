@@ -4,203 +4,228 @@ namespace App\Http\Controllers\Game;
 
 use App\Http\Controllers\Controller;
 use App\Models\Team;
+use App\Models\TeamActiveBuff;
 use App\Models\TeamChatMessage;
 use App\Models\User;
 use App\Models\WarNews;
 use App\Models\Zone;
-use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
+use App\Services\Conquest\ConquestService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
-
-// use App\Models\Zone; // Lo descomentaremos cuando tengamos el modelo
+use Illuminate\Support\Facades\DB;
 
 class ConquestController extends Controller
 {
-    private $eventParticipantsCache = [];
-    /**
-     * Muestra la Landing Page gamificada (Portada)
-     */
+    private ConquestService $conquestService;
+
+    public function __construct(ConquestService $conquestService)
+    {
+        $this->conquestService = $conquestService;
+    }
+
     public function welcome()
     {
-        // Contar datos reales
-        $zonesCount = \App\Models\Zone::count();
-        $bladersCount = \App\Models\User::count();
+        $zonesCount = Zone::count();
+        $bladersCount = User::count();
 
-        // Calcular próximo cierre (Domingo)
-        $nextClose = \Carbon\Carbon::now()->next(\Carbon\Carbon::SUNDAY)->format('d/m');
+        $ctx = $this->conquestService->getTurnContext();
+        $nextClose = $ctx['next_close']->format('d/m');
+        $isConquestPhase = $ctx['is_conquest_phase'];
+        $phaseName = $ctx['phase_name'];
+        $turnModifier = $ctx['modifier'];
 
-        return view('game.welcome', compact('zonesCount', 'bladersCount', 'nextClose'));
+        return view('game.welcome', compact('zonesCount', 'bladersCount', 'nextClose', 'isConquestPhase', 'phaseName', 'turnModifier'));
     }
 
     public function map()
     {
         $user = Auth::user();
+        $userTeam = $user->active_team;
 
-        // --- LÓGICA DE TIEMPO QUINCENAL ---
-        $now = Carbon::now();
-        $isResolutionWeek = ($now->weekOfYear % 2 === 0); // Semanas pares cierran
+        $ctx = $this->conquestService->getTurnContext();
+        $startDate = $ctx['start_date'];
+        $nextClose = $ctx['next_close'];
+        $turnModifier = $ctx['modifier'];
+        $modifierCode = $turnModifier['code'] ?? 'standard_war';
 
-        if ($isResolutionWeek) {
-            // Estamos en la semana final del turno.
-            // El inicio fue la semana pasada.
-            $startDate = $now->copy()->subWeek()->startOfWeek();
-            // El cierre es ESTE domingo.
-            $nextClose = $now->copy()->endOfWeek()->setTime(23, 59, 59);
-        } else {
-            // Estamos en la semana de apertura del turno.
-            // El inicio es esta semana.
-            $startDate = $now->copy()->startOfWeek();
-            // El cierre es el DOMINGO DE LA SEMANA QUE VIENE.
-            $nextClose = $now->copy()->addWeek()->endOfWeek()->setTime(23, 59, 59);
-        }
+        $zones = Zone::with('team:id,name,color')->get();
+        $teamsCache = Team::select('id', 'name', 'color', 'points_x3')->get()->keyBy('id');
+        $activeBuffsByTeam = DB::table('team_active_buffs')
+            ->where('expires_at', '>', now())
+            ->get()
+            ->groupBy('team_id');
 
-        // Ajuste visual si ya es domingo noche
-        if ($now->dayOfWeek == Carbon::SUNDAY && $now->hour >= 23) {
-             $nextClose = $now->copy()->setTime(23, 59, 59);
-        }
+        $teamAttackStats = $this->conquestService->buildZoneAttackStats(
+            $startDate,
+            $teamsCache,
+            $activeBuffsByTeam,
+            null,
+            $zones,
+            $modifierCode
+        );
 
-        // 1. Cargar Zonas
-        $zones = Zone::with('team')->get();
+        $myPower = $this->conquestService->calculateUserPower($user, $startDate, $teamsCache, $activeBuffsByTeam, $modifierCode);
 
-        // 2. RADAR DE ATAQUE
-        $teamAttackStats = [];
-        $teamsCache = Team::all()->keyBy('id');
-        $this->eventParticipantsCache = []; // Reset cache
+        $activeVote = DB::table('conquest_votes')
+            ->join('zones', 'conquest_votes.zone_id', '=', 'zones.id')
+            ->where('conquest_votes.user_id', $user->id)
+            ->where('conquest_votes.created_at', '>=', $startDate)
+            ->orderByDesc('conquest_votes.created_at')
+            ->select('zones.slug', 'zones.name')
+            ->first();
 
-        // Obtenemos votos DESDE EL INICIO DEL TURNO (puede ser hace 10 días)
-        $votes = DB::table('conquest_votes')
-            ->where('created_at', '>=', $startDate)
+        $currentVoteSlug = $activeVote ? $activeVote->slug : null;
+        $currentVoteName = $activeVote ? $activeVote->name : null;
+
+        $myActiveBuffs = $userTeam
+            ? TeamActiveBuff::where('team_id', $userTeam->id)->where('expires_at', '>', now())->get()
+            : collect();
+
+        $zoneEffects = DB::table('conquest_zone_effects')
+            ->where('expires_at', '>', now())
             ->get();
+        $fortifiedZoneIds = $zoneEffects->where('effect_type', 'fortify')->pluck('zone_id')->unique()->values()->all();
+        $jammedZoneIds = $zoneEffects->where('effect_type', 'jammer')->pluck('zone_id')->unique()->values()->all();
 
-        foreach($votes as $vote) {
-            $zid = $vote->zone_id;
-            $tid = $vote->team_id;
-            $uid = $vote->user_id;
-
-            if(!isset($teamAttackStats[$zid])) {
-                $teamAttackStats[$zid] = ['total_power' => 0, 'teams' => []];
-            }
-
-            // Pasamos $startDate a la función para que calcule torneos desde esa fecha
-            $userTurnPoints = $this->calculateUserTournamentPoints($uid, $startDate);
-
-            $teamPoints = $teamsCache[$tid]->points_x3 ?? 0;
-            $multiplier = 1 + ($teamPoints / 2000);
-            $damage = round((10 + $userTurnPoints) * $multiplier);
-
-            if(!isset($teamAttackStats[$zid]['teams'][$tid])) {
-                $teamAttackStats[$zid]['teams'][$tid] = [
-                    'id' => $tid,
-                    'name' => $teamsCache[$tid]->name,
-                    'color' => $teamsCache[$tid]->color,
-                    'votes' => 0
-                ];
-            }
-            $teamAttackStats[$zid]['teams'][$tid]['votes'] += $damage;
-            $teamAttackStats[$zid]['total_power'] += $damage;
-        }
-
-        // Re-formatear para JS
-        foreach($teamAttackStats as &$zoneStat) {
-            $zoneStat['teams'] = array_values($zoneStat['teams']);
-            $zoneStat['total_votes'] = $zoneStat['total_power'];
-        }
-        unset($zoneStat);
-
-        // 3. MI PODER
-        $myPower = 0;
-        if ($user && $user->active_team) {
-            $myPoints = $this->calculateUserTournamentPoints($user->id, $startDate);
-
-            $teamId = $user->active_team->id ?? $user->active_team;
-            $teamData = $teamsCache[$teamId] ?? null;
-            $teamPointsVal = $teamData ? $teamData->points_x3 : 0;
-            $myMultiplier = 1 + ($teamPointsVal / 2000);
-
-            $myPower = round((10 + $myPoints) * $myMultiplier);
-        }
-
-        // 4. RANKING y LOGS
-        $globalLeaderboard = Zone::select('team_id', DB::raw('count(*) as total'))
-            ->whereNotNull('team_id')
-            ->groupBy('team_id')
-            ->with('team')
-            ->orderByDesc('total')
-            ->get();
+        $controlledRegions = $this->conquestService->getTeamControlledRegions($zones);
+        $globalLeaderboard = $this->conquestService->getGlobalLeaderboard($zones, $teamsCache);
 
         $teamActivity = collect();
-        if ($user && $user->active_team) {
-             $myTeamId = $user->active_team->id ?? $user->active_team;
-             $teamActivity = DB::table('conquest_votes')
+        if ($userTeam) {
+            $teamActivity = DB::table('conquest_votes')
                 ->join('users', 'users.id', '=', 'conquest_votes.user_id')
                 ->join('zones', 'zones.id', '=', 'conquest_votes.zone_id')
-                ->where('conquest_votes.team_id', $myTeamId)
-                ->where('conquest_votes.created_at', '>=', $startDate) // Desde inicio de turno
+                ->where('conquest_votes.team_id', $userTeam->id)
+                ->where('conquest_votes.created_at', '>=', $startDate)
                 ->select('users.name as user_name', 'zones.name as zone_name', 'conquest_votes.created_at')
                 ->orderByDesc('conquest_votes.created_at')
                 ->limit(15)
                 ->get();
         }
 
-        // Variables de vista
-        $currentRound = $now->weekOfYear;
-        $nextRound = $currentRound + 2; // Salto de 2 semanas
-
-        // Fase visual: Solo es "conquista" (rojo) si estamos en finde Y es semana par
-        $isWeekend = $now->isWeekend();
-        // Solo es fase de conquista si es finde Y semana par (resolución)
-        $isConquestPhase = ($isResolutionWeek && $isWeekend);
-
-        if ($isConquestPhase) {
-            $phaseName = "FASE DE CONQUISTA (RESOLUCIÓN)";
-            $phaseColor = "text-red-500";
-        } elseif (!$isResolutionWeek) {
-            // Semana 1 (Impar)
-            $phaseName = "FASE DE DESGASTE (SEMANA 1/2)";
-            $phaseColor = "text-yellow-500"; // Amarillo para indicar proceso
-        } else {
-            // Semana 2 (Par) entre lunes y viernes
-            $phaseName = "FASE FINAL (SEMANA 2/2)";
-            $phaseColor = "text-green-500";
-        }
-
-        $votingEnabled = !$isConquestPhase;
-
-        $zonesCount = $zones->where('team_id', '!=', null)->count();
-        $bladersCount = \App\Models\User::count();
-
-        // --- 📊 ESTADÍSTICAS DE FACCIÓN (ANIVERSARIO) ---
-        $factionStats = \App\Models\User::whereNotNull('faction')
+        $factionStats = User::whereNotNull('faction')
             ->select('faction', DB::raw('count(*) as total'))
             ->groupBy('faction')
             ->get();
 
-        $totalFactions = $factionStats->sum('total') ?: 1; // Evitar división por cero
+        $totalFactions = $factionStats->sum('total') ?: 1;
+        $cycleMissions = $this->conquestService->getCycleMissions($user, $startDate, $ctx['current_round']);
+        $achievements = $this->conquestService->getUserAchievements($user);
+
+        // Último turno resuelto para el modal de resumen post-turno
+        $lastResolvedTurn = DB::table('conquest_turns')
+            ->whereNotNull('resolved_at')
+            ->orderByDesc('turn_number')
+            ->first();
+
+        if ($lastResolvedTurn) {
+            $lastResolvedTurn->mvp_attack_name = $lastResolvedTurn->mvp_attack_user_id
+                ? User::where('id', $lastResolvedTurn->mvp_attack_user_id)->value('name')
+                : null;
+            $lastResolvedTurn->mvp_defense_name = $lastResolvedTurn->mvp_defense_user_id
+                ? User::where('id', $lastResolvedTurn->mvp_defense_user_id)->value('name')
+                : null;
+            $lastResolvedTurn->battle_zone_name = $lastResolvedTurn->battle_of_turn_zone_id
+                ? ($zones->firstWhere('id', $lastResolvedTurn->battle_of_turn_zone_id)->name ?? null)
+                : null;
+        }
+
+        $localProvincesMap = $this->conquestService->calculateUsersLocalProvinces([$user->id], $startDate);
+        $myLocalProvinces = array_keys($localProvincesMap[$user->id] ?? []);
+
+        $currentRound = $ctx['current_round'];
+        $nextRound = $ctx['next_round'];
+        $phaseName = $ctx['phase_name'];
+        $phaseColor = $ctx['phase_color'];
+        $votingEnabled = $ctx['voting_enabled'];
+        $zonesCount = $zones->where('team_id', '!=', null)->count();
+        $bladersCount = User::count();
+        $isCaptain = $user->isCaptainOf($userTeam);
 
         return view('game.map', compact(
             'zones', 'teamAttackStats', 'myPower', 'globalLeaderboard',
             'nextClose', 'teamActivity', 'currentRound', 'nextRound',
             'phaseName', 'phaseColor', 'votingEnabled', 'zonesCount', 'bladersCount',
-            'factionStats', 'totalFactions' // <-- ¡Añadimos estas dos variables al compact!
+            'factionStats', 'totalFactions', 'currentVoteSlug', 'currentVoteName',
+            'myActiveBuffs', 'cycleMissions', 'isCaptain', 'turnModifier',
+            'controlledRegions', 'fortifiedZoneIds', 'jammedZoneIds',
+            'lastResolvedTurn', 'achievements', 'myLocalProvinces'
         ));
     }
 
-    // API para obtener mensajes (Polling simple)
-    public function getChatMessages()
+    public function history()
+    {
+        $history = DB::table('conquest_history')
+            ->join('zones', 'conquest_history.zone_id', '=', 'zones.id')
+            ->join('teams', 'conquest_history.winner_team_id', '=', 'teams.id')
+            ->select(
+                'conquest_history.id',
+                'conquest_history.turn_number',
+                'conquest_history.zone_id',
+                'conquest_history.winner_team_id',
+                'conquest_history.date_won',
+                'conquest_history.points_spent',
+                'conquest_history.defense_power',
+                'conquest_history.created_at',
+                'zones.name as zone_name',
+                'zones.slug as zone_slug',
+                'teams.name as team_name',
+                'teams.color as team_color'
+            )
+            ->orderByDesc('conquest_history.date_won')
+            ->orderByDesc('conquest_history.id')
+            ->limit(150)
+            ->get();
+
+        $topConquerors = DB::table('conquest_history')
+            ->join('teams', 'conquest_history.winner_team_id', '=', 'teams.id')
+            ->select('teams.id', 'teams.name', 'teams.color', DB::raw('COUNT(*) as total_conquests'), DB::raw('SUM(conquest_history.points_spent) as total_power'))
+            ->groupBy('teams.id', 'teams.name', 'teams.color')
+            ->orderByDesc('total_conquests')
+            ->limit(10)
+            ->get();
+
+        // Datos para Time-Lapse / Replay del mapa por turno
+        $turns = DB::table('conquest_turns')
+            ->whereNotNull('resolved_at')
+            ->orderBy('turn_number')
+            ->get();
+
+        $zones = Zone::with('team:id,name,color')->get(['id', 'name', 'slug', 'team_id']);
+
+        return view('game.history', compact('history', 'topConquerors', 'turns', 'zones'));
+    }
+
+    public function getChatMessages(Request $request)
     {
         $user = Auth::user();
-        if (!$user->active_team) return response()->json([]);
+        $team = $user->active_team;
+        if (!$team) {
+            return response()->json([]);
+        }
 
-        // Traer últimos 50 mensajes del equipo + Aura activa en 1 sola consulta
-        $messages = TeamChatMessage::with('user:id,name')
-            ->where('team_id', $user->active_team->id)
-            ->latest()
-            ->take(50)
-            ->get()
-            ->reverse()
-            ->values();
+        $afterId = (int) $request->query('after_id', 0);
+
+        $query = TeamChatMessage::with('user:id,name')
+            ->where('team_id', $team->id);
+
+        if ($afterId > 0) {
+            $messages = $query->where('id', '>', $afterId)
+                ->orderBy('id', 'asc')
+                ->take(50)
+                ->get();
+        } else {
+            $messages = $query->latest('id')
+                ->take(50)
+                ->get()
+                ->reverse()
+                ->values();
+        }
+
+        if ($messages->isEmpty()) {
+            return response()->json([]);
+        }
 
         $tiersMap = app(\App\Services\Subscription\SubscriptionService::class)
             ->getActiveTiersByUserIds($messages->pluck('user_id')->all());
@@ -214,127 +239,132 @@ class ConquestController extends Controller
         return response()->json($messages);
     }
 
-    // API para enviar mensaje
     public function sendChatMessage(Request $request)
     {
-        $request->validate(['message' => 'required|max:255']);
+        $request->validate(['message' => 'required|string|max:255']);
         $user = Auth::user();
+        $team = $user->active_team;
 
-        if (!$user->active_team) return response()->json(['error' => 'Sin equipo'], 403);
+        if (!$team) {
+            return response()->json(['error' => 'Sin equipo'], 403);
+        }
 
-        TeamChatMessage::create([
-            'team_id' => $user->active_team->id,
+        $msg = TeamChatMessage::create([
+            'team_id' => $team->id,
             'user_id' => $user->id,
-            'message' => $request->message
+            'message' => trim($request->message),
         ]);
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => true, 'id' => $msg->id]);
     }
 
     public function vote(Request $request)
     {
-        // 🛑 BLOQUEO DE FIN DE SEMANA 🛑
-        if (Carbon::now()->isWeekend()) {
+        $ctx = $this->conquestService->getTurnContext();
+
+        if (!$ctx['voting_enabled']) {
             return response()->json([
                 'success' => false,
-                'error' => '⛔ FASE DE CONQUISTA EN CURSO. Las votaciones están cerradas hasta el lunes.'
+                'error' => '⛔ FASE DE CONQUISTA EN CURSO. Las votaciones están cerradas hasta el lunes (o usa Despliegue Relámpago en el Mercado).',
             ], 422);
         }
 
-        // 1. Validar entrada
         $request->validate([
             'zone_slug' => 'required|exists:zones,slug',
         ]);
 
         $user = Auth::user();
-        $team = $user->active_team; // Usamos el helper que acabamos de crear
+        $team = $user->active_team;
 
-        // 2. Validaciones de Reglas del Juego
         if (!$team) {
-            return response()->json(['error' => 'Necesitas unirte a un equipo para participar en la guerra.'], 403);
+            return response()->json([
+                'success' => false,
+                'error' => 'Necesitas unirte a un equipo para participar en la guerra.',
+            ], 403);
         }
 
-        // Buscar la zona por el slug (que viene del mapa SVG)
         $zone = Zone::where('slug', $request->zone_slug)->firstOrFail();
 
-        // --- 🛑 NUEVA VALIDACIÓN: FUEGO AMIGO 🛑 ---
         if ($zone->team_id === $team->id) {
             return response()->json([
                 'success' => false,
-                'error' => '¡No puedes atacar tu propio territorio! Defiéndelo ganando puntos en la liga.'
-            ], 422); // 422 Unprocessable Entity
+                'error' => '¡No puedes atacar tu propio territorio! Defiéndelo ganando puntos en la liga.',
+            ], 422);
         }
 
-        // Regla: ¿Ya votó esta semana? (Opcional: borrar voto anterior y poner el nuevo)
-        // Aquí borramos votos previos de esta semana para permitir "cambiar de opinión"
-        // Asumimos que la tabla de votos se llama 'conquest_votes'
-        DB::table('conquest_votes')
-            ->where('user_id', $user->id)
-            ->where('created_at', '>=', now()->startOfWeek()) // Solo votos de esta semana
-            ->delete();
+        DB::transaction(function () use ($user, $zone, $team, $ctx) {
+            DB::table('conquest_votes')
+                ->where('user_id', $user->id)
+                ->where('created_at', '>=', $ctx['start_date'])
+                ->delete();
 
-        // 3. Registrar el Voto (Ataque)
-        DB::table('conquest_votes')->insert([
-            'user_id' => $user->id,
-            'zone_id' => $zone->id,
-            'team_id' => $team->id,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+            DB::table('conquest_votes')->insert([
+                'user_id' => $user->id,
+                'zone_id' => $zone->id,
+                'team_id' => $team->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $this->conquestService->unlockAchievement($user->id, 'first_deploy');
+
+        $localMap = $this->conquestService->calculateUsersLocalProvinces([$user->id], $ctx['start_date']);
+        $zoneKey = mb_strtolower(trim($zone->name));
+        if (!empty($localMap[$user->id][$zoneKey])) {
+            $this->conquestService->unlockAchievement($user->id, 'local_hero');
+        }
 
         return response()->json([
             'success' => true,
-            'message' => "¡Ataque coordinado en " . $zone->name . "!",
-            'team_color' => $team->color ?? '#fff'
+            'message' => '¡Ataque coordinado en ' . $zone->name . '!',
+            'zone_slug' => $zone->slug,
+            'zone_name' => $zone->name,
+            'user_name' => $user->name,
+            'created_at_hi' => now()->format('H:i'),
+            'team_color' => $team->color ?? '#fff',
         ]);
     }
 
     public function news()
     {
-        // 1. Buscamos la fecha de la ÚLTIMA noticia registrada (el último cierre de turno)
-        // Usamos 'latest()->first()' para obtener el objeto completo y su fecha
         $lastNewsItem = WarNews::latest()->first();
 
         if (!$lastNewsItem) {
-            // Si no hay noticias en la BD, pasamos una colección vacía
             $news = collect();
         } else {
-            // 2. Definimos el "momento" del lote.
-            // Como el script tarda unos segundos en crear todo, damos un margen de 10 minutos hacia atrás
-            // desde la última noticia creada. Así cogemos el bloque entero.
-            $batchTime = $lastNewsItem->created_at->subMinutes(10);
-
-            // 3. Traemos TODAS las noticias de ese lote (sin paginate)
+            $batchTime = $lastNewsItem->created_at->copy()->subMinutes(10);
             $news = WarNews::where('created_at', '>=', $batchTime)
-                        ->latest() // Ordenar para que salgan las últimas primero (o por título si prefieres)
-                        ->get();
+                ->latest()
+                ->get();
         }
 
         return view('game.news', compact('news'));
     }
 
-    // ESTO ES SOLO PARA PROBAR (LUEGO LO BORRAREMOS O MOVEREMOS AL COMANDO)
     public function generateTestNews()
     {
-        // Simulamos un reporte de "Cierre de Votaciones"
+        $user = Auth::user();
+        if (!$user || (!$user->hasRole('admin') && $user->id !== 1)) {
+            abort(403, 'Acceso denegado.');
+        }
+
         WarNews::create([
             'title' => '⚠️ ALERTA DE INTELIGENCIA',
             'content' => 'Los satélites detectan movimientos masivos de tropas hacia MADRID. Se estima una fuerza de ataque de 5.000 unidades del Equipo Rojo.',
-            'type' => 'attack'
+            'type' => 'attack',
         ]);
 
-        // Simulamos una "Conquista"
         WarNews::create([
             'title' => '🚩 CAMBIO DE RÉGIMEN EN BARCELONA',
             'content' => 'Tras una semana de asedio, las defensas han caído. El territorio pasa a estar bajo control del Equipo Azul.',
-            'type' => 'conquest'
+            'type' => 'conquest',
         ]);
 
-        // Simulamos una "Defensa"
         WarNews::create([
             'title' => '🛡️ MURALLA INQUEBRANTABLE',
             'content' => 'El Equipo Amarillo ha repelido con éxito la invasión en SEVILLA. Los atacantes se retiran con graves bajas.',
-            'type' => 'defense'
+            'type' => 'defense',
         ]);
 
         return redirect()->route('conquest.news');
@@ -343,102 +373,43 @@ class ConquestController extends Controller
     public function updatePinnedMessage(Request $request)
     {
         $user = Auth::user();
+        $team = $user->active_team;
 
-        /* Seguridad: Solo capitanes
-        if (!$user->is_captain) {
-            return response()->json(['error' => 'Solo el Capitán puede dar órdenes.'], 403);
-        }*/
+        if (!$team) {
+            return response()->json(['error' => 'No perteneces a ningún equipo activo.'], 403);
+        }
 
-        $request->validate(['message' => 'required|max:100']);
+        if (!$user->isCaptainOf($team)) {
+            return response()->json(['error' => 'Solo el Capitán puede fijar órdenes prioritarias.'], 403);
+        }
 
-        $team = $user->activeTeam;
-        $team->pinned_message = $request->message;
+        $request->validate(['message' => 'required|string|max:100']);
+
+        $cleanMessage = trim($request->message);
+        $team->pinned_message = $cleanMessage;
         $team->pinned_message_updated_at = now();
         $team->save();
 
-        // Opcional: Mandar un mensaje automático al chat avisando del cambio
         $team->messages()->create([
             'user_id' => $user->id,
-            'message' => "🚨 NUEVA ORDEN PRIORITARIA: " . $request->message
+            'message' => '🚨 NUEVA ORDEN PRIORITARIA: ' . $cleanMessage,
         ]);
 
-        return response()->json(['success' => true]);
-    }
-
-    // ==========================================
-    //  FUNCIONES PRIVADAS (COPIAR AL FINAL DE LA CLASE)
-    // ==========================================
-
-    private function calculateUserTournamentPoints($userId, $startDate)
-    {
-        // El fin siempre es "hoy" (o el futuro cercano)
-        $endDate = Carbon::now()->endOfWeek();
-
-        $participations = DB::table('assist_user_event')
-            ->join('events', 'assist_user_event.event_id', '=', 'events.id')
-            ->where('assist_user_event.user_id', $userId)
-            ->whereBetween('events.date', [$startDate->format('Y-m-d'), $endDate->format('Y-m-d')])
-            ->whereNotNull('assist_user_event.puesto')
-            ->select('assist_user_event.puesto', 'events.id as event_id')
-            ->get();
-
-        $points = 0;
-
-        foreach ($participations as $part) {
-            $eventId = $part->event_id;
-            $puesto = (int) $part->puesto;
-
-            if (!isset($this->eventParticipantsCache[$eventId])) {
-                $this->eventParticipantsCache[$eventId] = DB::table('assist_user_event')
-                    ->where('event_id', $eventId)
-                    ->count();
-            }
-
-            $totalParticipants = $this->eventParticipantsCache[$eventId];
-            $pointsTable = $this->getPointsTable($totalParticipants);
-            $index = $puesto - 1;
-
-            if (isset($pointsTable[$index])) {
-                $points += $pointsTable[$index];
-            } else {
-                $points += 1;
-            }
-        }
-        return $points;
-    }
-
-    /**
-     * Tabla de puntos según participantes
-     */
-    private function getPointsTable(int $count): array
-    {
-        if ($count >= 33) return [7, 6, 5, 4, 3, 2, 1];
-        if ($count >= 25) return [6, 5, 4, 3, 2, 1, 1];
-        if ($count >= 17) return [5, 4, 3, 2, 1, 1, 1];
-        if ($count >= 9)  return [4, 3, 2, 1, 1, 1, 1];
-        if ($count >= 6)  return [3, 2, 1, 1, 1, 1, 1];
-        return [2, 1, 1, 1, 1, 1, 1];
+        return response()->json(['success' => true, 'message' => $cleanMessage]);
     }
 
     public function forceResolve()
     {
-        // 1. SEGURIDAD: Solo el Admin (ID 1) puede tocar este botón
-        // Cambia el '1' por tu ID de usuario real si es otro.
-        if (Auth::id() != 1) {
+        $user = Auth::user();
+        if (!$user || (!$user->hasRole('admin') && $user->id !== 1)) {
             return back()->with('error', '⛔ ACCESO DENEGADO: No tienes rango de Comandante Supremo.');
         }
 
         try {
-            // 2. Ejecutar el comando igual que lo haría el Cron
-            // 'game:resolve' es la firma que pusimos en el archivo del comando
-            Artisan::call('game:resolve');
-
-            // 3. Capturar la salida (lo que escribe el comando en consola)
+            Artisan::call('game:resolve', ['--force' => true]);
             $output = Artisan::output();
 
-            // 4. Devolver éxito con el mensaje del comando
-            return back()->with('success', "TURNO EJECUTADO MANUALMENTE. Log: \n" . $output);
-
+            return back()->with('success', "TURNO EJECUTADO MANUALMENTE. Log:\n" . $output);
         } catch (\Exception $e) {
             return back()->with('error', 'Error al ejecutar: ' . $e->getMessage());
         }
@@ -447,7 +418,9 @@ class ConquestController extends Controller
     public function choose(Request $request)
     {
         $user = Auth::user();
-        if ($user->faction) return back()->with('error', 'Ya tienes facción.');
+        if ($user->faction) {
+            return back()->with('error', 'Ya tienes facción asignada.');
+        }
 
         $request->validate(['faction' => 'required|in:bakuten,metal,burst,x']);
 
@@ -463,6 +436,9 @@ class ConquestController extends Controller
             ->select('faction', DB::raw('count(*) as total'))
             ->groupBy('faction')
             ->get();
-        return view('game.faction_stats', compact('stats'));
+
+        $totalFactions = $stats->sum('total') ?: 1;
+
+        return view('game.faction_stats', compact('stats', 'totalFactions'));
     }
 }

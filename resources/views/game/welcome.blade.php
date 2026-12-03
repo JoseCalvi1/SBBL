@@ -35,7 +35,7 @@
 </div>
 {{-- ============================================================== --}}
 
-@if(Auth::id() == 1) {{-- Solo visible para el Admin --}}
+@if(Auth::check() && (Auth::user()->hasRole('admin') || Auth::id() == 1)) {{-- Solo visible para Admin --}}
     <div class="fixed bottom-4 right-4 z-50">
         <form action="{{ route('admin.force_resolve') }}" method="POST" onsubmit="return confirm('⚠️ ¿ESTÁS SEGURO?\n\nEsto resolverá el turno, cambiará las zonas y gastará los buffs.\n\n¿Proceder?');">
             @csrf
@@ -47,17 +47,23 @@
 @endif
 
     {{-- UI PRINCIPAL DEL JUEGO --}}
-    <div class="mb-8 mt-10 animate-pulse">
-        @if(now()->isWeekend())
+    <div class="mb-4 mt-10 animate-pulse">
+        @if(!empty($isConquestPhase))
             <span class="bg-red-900/50 text-red-300 border border-red-500 px-6 py-2 rounded-full text-xs md:text-sm tracking-[0.2em] uppercase backdrop-blur-sm">
-                ⛔ FASE DE CONQUISTA (VOTACIÓN CERRADA)
+                ⛔ {{ $phaseName ?? 'FASE DE CONQUISTA (VOTACIÓN CERRADA)' }}
             </span>
         @else
             <span class="bg-green-900/50 text-green-300 border border-green-500 px-6 py-2 rounded-full text-xs md:text-sm tracking-[0.2em] uppercase backdrop-blur-sm">
-                🟢 FASE DE VOTACIÓN: ACTIVA
+                🟢 {{ $phaseName ?? 'FASE DE VOTACIÓN: ACTIVA' }}
             </span>
         @endif
     </div>
+
+    @if(!empty($turnModifier))
+        <div class="mb-6 inline-block bg-cyan-950/60 border border-cyan-500/40 px-4 py-1.5 rounded text-xs font-mono text-cyan-300">
+            ⚡ CLIMA DE GUERRA: <strong class="text-white">{{ strtoupper($turnModifier['name']) }}</strong> — {{ $turnModifier['desc'] }}
+        </div>
+    @endif
 
     {{-- Título y Badge --}}
     <div class="relative inline-block mb-4">

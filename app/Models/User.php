@@ -95,10 +95,18 @@ class User extends Authenticatable
         return $this->teams->first();
     }
 
-    public function activeTeam()
+    public function isCaptainOf(?Team $team = null): bool
     {
-        // Cambia 'active_team_id' por 'team_id' si así se llama tu columna en la base de datos
-        return $this->belongsTo(Team::class, 'team_id');
+        $targetTeam = $team ?? $this->active_team;
+        if (!$targetTeam) {
+            return false;
+        }
+
+        if ((int) ($targetTeam->captain_id ?? 0) === (int) $this->id) {
+            return true;
+        }
+
+        return (bool) ($targetTeam->pivot->is_captain ?? false);
     }
 
     public function trophies()
@@ -149,42 +157,58 @@ class User extends Authenticatable
 
     public function getCoinsAttribute()
     {
-        // Asumiendo que tienes relación user->profile
-        // Buscamos el trofeo por nombre. Lo ideal sería usar ID fijo, pero usamos nombre como dijiste.
+        if (!$this->profile) {
+            return 0;
+        }
+
         $trophy = $this->profile->trophies()->where('name', 'SBBL Coin')->first();
         return $trophy ? intval($trophy->pivot->count) : 0;
     }
 
     public function addCoins($amount)
     {
+        if (!$this->profile || $amount <= 0) {
+            return false;
+        }
+
         $coinTrophy = \App\Models\Trophy::where('name', 'SBBL Coin')->first();
 
-        if (!$coinTrophy) return false;
+        if (!$coinTrophy) {
+            return false;
+        }
 
-        // attach o updateExistingPivot
         $exists = $this->profile->trophies()->where('trophies_id', $coinTrophy->id)->exists();
 
         if ($exists) {
-            // Incrementamos
             $current = $this->getCoinsAttribute();
             $this->profile->trophies()->updateExistingPivot($coinTrophy->id, [
-                'count' => $current + $amount
+                'count' => $current + $amount,
             ]);
         } else {
-            // Si no tiene monedas aún, se las creamos
             $this->profile->trophies()->attach($coinTrophy->id, ['count' => $amount]);
         }
+
+        return true;
     }
 
     public function payCoins($amount)
     {
+        if (!$this->profile || $amount < 0) {
+            return false;
+        }
+
         $current = $this->coins;
-        if ($current < $amount) return false; // No tiene dinero
+        if ($current < $amount) {
+            return false;
+        }
 
         $coinTrophy = \App\Models\Trophy::where('name', 'SBBL Coin')->first();
+        if (!$coinTrophy) {
+            return false;
+        }
 
         $this->profile->trophies()->updateExistingPivot($coinTrophy->id, [
-            'count' => $current - $amount
+            'count' => $current - $amount,
         ]);
 
         return true;

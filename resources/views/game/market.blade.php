@@ -34,7 +34,7 @@
         </div>
 
         {{-- Botón para abrir Wordle / Gestión --}}
-        @if(Auth::user()->hasRole('editor'))
+        @if($canManageWordle)
             {{-- Si es editor, el botón SIEMPRE abre el modal --}}
             <button onclick="openWordle()" class="bg-yellow-600 hover:bg-yellow-500 text-black font-bold py-3 px-8 rounded-full shadow-[0_0_20px_rgba(234,179,8,0.4)] border border-black/20 transition-all flex items-center gap-2">
                 ⚙️ GESTIONAR CÓDIGOS
@@ -95,12 +95,87 @@
         </div>
     </div>
 
-    {{-- BLOQUE DE SISTEMAS ACTIVOS (BUFFS) --}}
-    @php
-        $activeBuffs = \App\Models\TeamActiveBuff::where('team_id', Auth::user()->activeTeam->id)->get();
-    @endphp
+    {{-- BANNER MERCENARIO (SIN EQUIPO) --}}
+    @if(!$team)
+        <div class="max-w-4xl mx-auto mb-8 bg-yellow-900/20 border border-yellow-500/50 rounded p-4 text-left flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div>
+                <p class="text-yellow-400 font-bold text-xs uppercase tracking-widest">⚠️ MODO MERCENARIO (SIN EQUIPO)</p>
+                <p class="text-gray-300 text-xs mt-1">
+                    Puedes usar la <strong>Ruleta Diaria</strong> y el <strong>Wordle</strong> para acumular Lagartos, pero necesitas unirte a un equipo en SBBL para comprar suministros de guerra o activar buffs.
+                </p>
+            </div>
+            <a href="{{ route('conquest.map') }}" class="shrink-0 px-4 py-2 text-xs font-bold uppercase tracking-widest bg-cyan-900/40 border border-cyan-500/50 text-cyan-300 hover:bg-cyan-500 hover:text-black transition-all">
+                🗺️ Ir al Mapa
+            </a>
+        </div>
+    @endif
 
-    @if($activeBuffs->count() > 0)
+    {{-- CLIMA DE GUERRA Y TESORERÍA --}}
+    @if(!empty($turnModifier))
+        <div class="max-w-4xl mx-auto mb-6 bg-cyan-950/60 border border-cyan-500/40 rounded p-3 text-xs font-mono text-cyan-200 flex items-center justify-between gap-3">
+            <span>⚡ <strong>CLIMA DE GUERRA: {{ strtoupper($turnModifier['name']) }}</strong> — {{ $turnModifier['desc'] }}</span>
+        </div>
+    @endif
+
+    @if($team)
+        <div class="max-w-4xl mx-auto mb-8 bg-gray-900/80 border border-yellow-500/40 rounded p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-left">
+            <div>
+                <p class="text-[10px] font-mono text-yellow-400 uppercase tracking-widest">🏦 TESORERÍA DE {{ strtoupper($team->name) }}</p>
+                <p class="text-2xl font-mono font-black text-white">{{ number_format($teamTreasury) }} <span class="text-xs text-yellow-400">LAGARTOS</span></p>
+                <p class="text-[10px] text-gray-400 font-mono">Fondos compartidos que solo el Capitán puede gastar en suministros para el equipo.</p>
+            </div>
+            <form action="{{ route('market.treasury.donate') }}" method="POST" class="flex items-center gap-2 w-full md:w-auto">
+                @csrf
+                <input type="number" name="amount" min="10" max="5000" step="10" value="100" required
+                       class="w-28 bg-black border border-yellow-600/60 text-white px-3 py-2 rounded text-xs font-mono">
+                <button type="submit" class="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-black font-bold text-xs uppercase rounded tracking-wider">
+                    Donar al Equipo
+                </button>
+            </form>
+        </div>
+    @endif
+
+    {{-- MISIONES TÁCTICAS DEL CICLO (RECLAMABLES) --}}
+    @if(!empty($cycleMissions))
+        <div class="max-w-4xl mx-auto mb-8 bg-black/60 border border-cyan-500/30 rounded p-4 text-left">
+            <h4 class="text-cyan-400 font-bold text-xs uppercase tracking-widest mb-3 flex items-center gap-2">
+                <span>🎯</span> MISIONES DEL CICLO ACTUAL
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                @foreach($cycleMissions as $mission)
+                    <div class="p-3 rounded border {{ $mission['completed'] ? 'bg-green-900/20 border-green-500/50' : 'bg-gray-900/60 border-gray-800' }} flex items-center justify-between gap-3">
+                        <div class="flex items-start gap-2">
+                            <span class="text-xl">{{ $mission['icon'] }}</span>
+                            <div>
+                                <p class="text-xs font-bold {{ $mission['completed'] ? 'text-green-400' : 'text-white' }}">{{ $mission['title'] }}</p>
+                                <p class="text-[10px] text-gray-400 font-mono">{{ $mission['desc'] }}</p>
+                            </div>
+                        </div>
+                        @if($mission['claimed'])
+                            <span class="shrink-0 text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-green-500/20 text-green-300 border border-green-500/40">
+                                ✓ RECLAMADA
+                            </span>
+                        @elseif($mission['completed'])
+                            <form action="{{ route('market.missions.claim') }}" method="POST" class="shrink-0">
+                                @csrf
+                                <input type="hidden" name="mission_code" value="{{ $mission['code'] }}">
+                                <button type="submit" class="px-3 py-1.5 rounded bg-yellow-500 hover:bg-yellow-400 text-black font-bold text-[10px] uppercase tracking-wider shadow-[0_0_10px_rgba(234,179,8,0.4)]">
+                                    Reclamar +{{ $mission['reward'] }} 🦎
+                                </button>
+                            </form>
+                        @else
+                            <span class="shrink-0 text-xs font-mono font-bold px-2 py-1 rounded bg-gray-800 text-cyan-400">
+                                {{ $mission['current'] }}/{{ $mission['target'] }}
+                            </span>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
+    {{-- BLOQUE DE SISTEMAS ACTIVOS (BUFFS) --}}
+    @if($team && $activeBuffs->count() > 0)
         <div class="max-w-4xl mx-auto mb-8 animate-pulse">
             <h4 class="text-green-400 font-bold text-xs uppercase tracking-widest mb-2 flex items-center gap-2">
                 <span>🟢</span> SISTEMAS DE COMBATE EN LÍNEA
@@ -184,7 +259,7 @@
                     </div>
 
                     {{-- BOTÓN COMPRAR --}}
-                    <form action="{{ route('market.buy') }}" method="POST" class="w-full">
+                    <form action="{{ route('market.buy') }}" method="POST" class="w-full space-y-2">
                         @csrf
                         <input type="hidden" name="item_id" value="{{ $item->id }}">
 
@@ -197,6 +272,12 @@
                                 FONDOS INSUFICIENTES
                             </button>
                         @endif
+
+                        @if($isCaptain && $teamTreasury >= $item->current_cost)
+                            <button type="submit" name="use_treasury" value="1" class="w-full bg-yellow-900/30 hover:bg-yellow-500 hover:text-black text-yellow-300 font-bold py-1.5 px-3 rounded text-[10px] uppercase tracking-widest border border-yellow-500/50 transition-all">
+                                🏦 COMPRAR CON TESORERÍA
+                            </button>
+                        @endif
                     </form>
                 </div>
             </div>
@@ -205,12 +286,16 @@
 
     {{-- INVENTARIO DEL EQUIPO --}}
     <div class="mt-16 border-t border-gray-800 pt-8">
-        <h3 class="text-xl text-gray-400 font-bold mb-4 uppercase tracking-widest">📦 ARSENAL DEL EQUIPO: {{ Auth::user()->activeTeam->name }}</h3>
+        <h3 class="text-xl text-gray-400 font-bold mb-4 uppercase tracking-widest">
+            📦 ARSENAL DEL EQUIPO: {{ $team ? $team->name : 'SIN EQUIPO' }}
+        </h3>
         <div class="bg-black/40 p-6 rounded border border-gray-800 min-h-[100px]">
-            @if(Auth::user()->activeTeam && Auth::user()->activeTeam->inventory->count() > 0)
+            @if(!$team)
+                <p class="text-gray-500 text-xs font-mono italic">Únete a un equipo para acceder al arsenal compartido.</p>
+            @elseif($teamInventory->count() > 0)
                 <ul class="flex gap-4 flex-wrap">
-                    @foreach(Auth::user()->activeTeam->inventory as $invItem)
-                        @if($invItem->quantity > 0)
+                    @foreach($teamInventory as $invItem)
+                        @if($invItem->quantity > 0 && $invItem->item)
                             <li class="bg-gray-800 px-4 py-2 rounded text-sm text-gray-300 border border-gray-600 flex items-center gap-3 shadow-md group">
                                 <span class="text-lg">
                                     @if(Str::contains($invItem->item->code, 'radar')) 📡
@@ -222,13 +307,55 @@
                                 <span class="bg-cyan-900/50 text-cyan-200 px-2 py-0.5 rounded text-xs font-mono border border-cyan-700">x{{ $invItem->quantity }}</span>
 
                                 @if($invItem->item->code == 'intel_radar_zone')
-                                    @if(Auth::user()->id == Auth::user()->activeTeam->captain_id)
+                                    @if($isCaptain)
                                         <button onclick="openRadarModal()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-4 rounded uppercase tracking-wider shadow-[0_0_10px_blue] flex items-center gap-2 ml-2">
                                             ESCANEAR
                                         </button>
                                     @endif
+                                @elseif($invItem->item->code == 'fortify_zone')
+                                    @if($isCaptain && $ownZones->count() > 0)
+                                        <form action="{{ route('market.use_zone_effect') }}" method="POST" class="flex items-center gap-2 ml-2">
+                                            @csrf
+                                            <input type="hidden" name="effect_type" value="fortify">
+                                            <select name="zone_slug" class="bg-black border border-cyan-600 text-white text-xs px-2 py-1.5 rounded">
+                                                @foreach($ownZones as $oz)
+                                                    <option value="{{ $oz->slug }}">{{ $oz->name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="bg-cyan-600 hover:bg-cyan-500 text-black text-xs font-bold py-1.5 px-3 rounded uppercase">
+                                                FORTIFICAR
+                                            </button>
+                                        </form>
+                                    @endif
+                                @elseif($invItem->item->code == 'jammer_zone')
+                                    @if($isCaptain)
+                                        <form action="{{ route('market.use_zone_effect') }}" method="POST" class="flex items-center gap-2 ml-2">
+                                            @csrf
+                                            <input type="hidden" name="effect_type" value="jammer">
+                                            <select name="zone_slug" class="bg-black border border-purple-600 text-white text-xs px-2 py-1.5 rounded">
+                                                @foreach($zones as $z)
+                                                    <option value="{{ $z->slug }}">{{ $z->name }}</option>
+                                                @endforeach
+                                            </select>
+                                            <button type="submit" class="bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold py-1.5 px-3 rounded uppercase">
+                                                JAMMER
+                                            </button>
+                                        </form>
+                                    @endif
+                                @elseif($invItem->item->code == 'blitz_deploy')
+                                    <form action="{{ route('market.use_blitz') }}" method="POST" class="flex items-center gap-2 ml-2">
+                                        @csrf
+                                        <select name="zone_slug" class="bg-black border border-yellow-600 text-white text-xs px-2 py-1.5 rounded">
+                                            @foreach($enemyZones as $ez)
+                                                <option value="{{ $ez->slug }}">{{ $ez->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <button type="submit" class="bg-yellow-500 hover:bg-yellow-400 text-black text-xs font-bold py-1.5 px-3 rounded uppercase">
+                                            ⚡ ATACAR YA
+                                        </button>
+                                    </form>
                                 @else
-                                    @if(Auth::user()->id == Auth::user()->activeTeam->captain_id)
+                                    @if($isCaptain)
                                         <form action="{{ route('market.activate') }}" method="POST" class="ml-2">
                                             @csrf
                                             <input type="hidden" name="inventory_id" value="{{ $invItem->id }}">
@@ -247,6 +374,27 @@
             @endif
         </div>
     </div>
+
+    {{-- LOGROS PERMANENTES DE CONQUISTA --}}
+    @if(!empty($achievements))
+        <div class="mt-12 border-t border-gray-800 pt-8 text-left">
+            <h3 class="text-xl text-gray-400 font-bold mb-4 uppercase tracking-widest">🏅 LOGROS DE CONQUISTA</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                @foreach($achievements as $ach)
+                    <div class="p-4 rounded border {{ $ach['unlocked'] ? 'bg-yellow-900/20 border-yellow-500/50' : 'bg-black/40 border-gray-800 opacity-60' }} flex items-start gap-3">
+                        <span class="text-2xl {{ $ach['unlocked'] ? '' : 'grayscale' }}">{{ $ach['icon'] }}</span>
+                        <div>
+                            <p class="text-xs font-bold {{ $ach['unlocked'] ? 'text-yellow-300' : 'text-gray-400' }}">{{ $ach['title'] }}</p>
+                            <p class="text-[10px] text-gray-400 font-mono mt-0.5">{{ $ach['desc'] }}</p>
+                            @if($ach['unlocked'])
+                                <span class="inline-block mt-1 text-[9px] font-mono text-green-400">✓ DESBLOQUEADO</span>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
 </div>
 
@@ -297,8 +445,8 @@
             <div id="wordle-keyboard" class="flex flex-wrap gap-1 justify-center mt-4"></div>
         </div>
 
-        {{-- PANEL DE EDITOR (Visible siempre para user()->hasRole('editor')) --}}
-        @if(Auth::user()->hasRole('editor'))
+        {{-- PANEL DE EDITOR/ADMIN --}}
+        @if($canManageWordle)
         <div class="mt-8 pt-6 border-t border-gray-800">
             <h4 class="text-yellow-500 text-xs font-bold mb-3 uppercase flex items-center gap-2">
                 <span>⚙️</span> CONFIGURACIÓN DE FRECUENCIAS
@@ -506,7 +654,7 @@
     let currentGuess = "";
     let gameOver = false;
     let alreadyWon = {{ $alreadyWon ? 'true' : 'false' }};
-    let isEditor = {{ Auth::user()->hasRole('editor') ? 'true' : 'false' }};
+    let isEditor = {{ $canManageWordle ? 'true' : 'false' }};
 
     // Referencia al input invisible para móviles
     const mobileInput = document.getElementById('wordle-mobile-input');

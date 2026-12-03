@@ -4,18 +4,6 @@
 
 @section('content')
 
-    @php
-        $activeVote = \Illuminate\Support\Facades\DB::table('conquest_votes')
-            ->join('zones', 'conquest_votes.zone_id', '=', 'zones.id')
-            ->where('conquest_votes.user_id', Auth::id())
-            ->orderByDesc('conquest_votes.created_at') // Cogemos el último voto por si acaso
-            ->select('zones.slug')
-            ->first();
-
-        // Si tiene voto, guardamos el slug (ej: 'madrid'), si no, null
-        $currentVoteSlug = $activeVote ? $activeVote->slug : null;
-    @endphp
-
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     {{-- Header: Ajustado padding y flex para móviles --}}
@@ -35,6 +23,11 @@
                 {{-- BOTÓN REPORTES --}}
                 <a href="{{ route('conquest.news') }}" class="flex items-center gap-1 text-[10px] bg-red-900/30 text-red-400 px-2 py-1 border border-red-500/30 hover:bg-red-900/60 transition-colors animate-pulse">
                     <span>📰</span> REPORTES
+                </a>
+
+                {{-- BOTÓN HISTORIAL --}}
+                <a href="{{ route('conquest.history') }}" class="flex items-center gap-1 text-[10px] bg-yellow-900/30 text-yellow-300 px-2 py-1 border border-yellow-500/30 hover:bg-yellow-900/60 transition-colors">
+                    <span>📜</span> HISTORIAL
                 </a>
 
                 {{-- BOTÓN MERCADO --}}
@@ -86,19 +79,16 @@
     <div class="max-w-4xl w-full text-center">
 
         <h2 class="text-3xl font-black text-yellow-500 mb-4 italic uppercase drop-shadow-[0_0_10px_rgba(234,179,8,0.5)]">
-             ELIGE TU ERA - ANIVERSARIO BEYBLADE
+             ELIGE TU ERA - FACCIONES CONQUISTA
         </h2>
 
-        {{-- 📜 TEXTO EXPLICATIVO DEL EVENTO --}}
+        {{-- 📜 TEXTO EXPLICATIVO --}}
         <div class="bg-gray-900/50 border border-cyan-500/30 p-4 md:p-6 mb-8 rounded-lg text-sm md:text-base text-gray-300 leading-relaxed shadow-lg">
             <p class="mb-3">
-                Para celebrar el <strong class="text-white">mes aniversario de Beyblade</strong>, hemos activado este evento temporal durante marzo. Únete a una de las cuatro eras históricas para obtener <strong class="text-cyan-400">bonificaciones tácticas exclusivas</strong> en el Mapa Táctico.
-            </p>
-            <p class="mb-4">
-                🏆 Al finalizar el mes, la facción con más agentes reclutados se alzará con la victoria y <strong class="text-yellow-400">desbloqueará un fondo especial para la web</strong> tematizado con su generación.
+                Únete a una de las cuatro eras históricas de Beyblade para obtener <strong class="text-cyan-400">bonificaciones tácticas permanentes</strong> en el Mapa Táctico y en el Mercado Negro.
             </p>
             <div class="inline-block bg-red-900/30 border border-red-500/50 px-4 py-2 rounded text-red-300 text-xs md:text-sm uppercase tracking-widest font-bold animate-pulse">
-                ⚠️ Lee bien los bonus: Solo tienes una oportunidad y la decisión es irreversible.
+                ⚠️ Lee bien los bonus: Esta decisión define tu perfil táctico en la temporada.
             </div>
         </div>
 
@@ -179,17 +169,43 @@
         @endif
 
         {{-- COLUMNA CENTRAL: MAPA --}}
-        <div class="flex-1 relative flex justify-center w-full order-1 xl:order-2">
+        <div class="flex-1 relative flex flex-col items-center w-full order-1 xl:order-2">
 
-            <div class="absolute top-0 left-0 right-0 flex flex-wrap justify-center gap-4 mb-4 text-[10px] md:text-xs tracking-widest uppercase text-gray-400 font-mono z-10 pointer-events-none">
-                <div class="flex items-center gap-2 pointer-events-auto bg-black/50 px-2 rounded"><span class="w-2 h-2 border border-cyan-400 bg-transparent"></span> Neutral</div>
-                <div class="flex items-center gap-2 pointer-events-auto bg-black/50 px-2 rounded"><span class="w-2 h-2 bg-white shadow-[0_0_5px_white]"></span> Aliado</div>
-                <div class="flex items-center gap-2 pointer-events-auto bg-black/50 px-2 rounded"><span class="w-2 h-2 border border-yellow-500 animate-pulse"></span> Conflicto</div>
+            {{-- SELECTOR RÁPIDO Y FILTROS DE VISTA --}}
+            <div class="w-full max-w-2xl mb-3 flex flex-col sm:flex-row items-center gap-2 z-20">
+                <select id="quick-zone-select"
+                        onchange="if(this.value) abrirPanel(this.value)"
+                        class="w-full sm:flex-1 bg-black/90 border border-cyan-500/40 text-cyan-200 text-xs font-mono px-3 py-2 rounded focus:outline-none focus:border-cyan-400">
+                    <option value="">🔍 Seleccionar provincia rápidamente...</option>
+                    @foreach($zones->sortBy('name') as $z)
+                        <option value="{{ $z->slug }}">
+                            {{ $z->is_capital ? '👑 ' : '' }}{{ $z->name }} {{ $z->team ? '(' . $z->team->name . ')' : '(Neutral)' }}
+                        </option>
+                    @endforeach
+                </select>
+                <div class="flex gap-1 text-[10px] font-mono shrink-0">
+                    <button type="button" onclick="setMapFilter('all', this)" class="map-filter-btn px-2.5 py-2 rounded border border-cyan-500 bg-cyan-900/40 text-white font-bold">TODOS</button>
+                    <button type="button" onclick="setMapFilter('mine', this)" class="map-filter-btn px-2.5 py-2 rounded border border-gray-700 bg-black/70 text-gray-400 hover:text-white">MIS ZONAS</button>
+                    <button type="button" onclick="setMapFilter('capitals', this)" class="map-filter-btn px-2.5 py-2 rounded border border-gray-700 bg-black/70 text-gray-400 hover:text-white">👑 CAPITALES</button>
+                    <button type="button" onclick="setMapFilter('fortified', this)" class="map-filter-btn px-2.5 py-2 rounded border border-gray-700 bg-black/70 text-gray-400 hover:text-white">🛡️ FORTIF.</button>
+                </div>
+            </div>
+
+            @if(!empty($turnModifier))
+                <div class="mb-2 px-3 py-1 bg-cyan-950/60 border border-cyan-500/40 rounded text-[11px] font-mono text-cyan-200 z-10">
+                    ⚡ <strong>{{ strtoupper($turnModifier['name']) }}:</strong> {{ $turnModifier['desc'] }}
+                </div>
+            @endif
+
+            <div class="w-full flex flex-wrap justify-center gap-4 mb-2 text-[10px] md:text-xs tracking-widest uppercase text-gray-400 font-mono z-10">
+                <div class="flex items-center gap-2 bg-black/50 px-2 rounded"><span class="w-2 h-2 border border-cyan-400 bg-transparent"></span> Neutral</div>
+                <div class="flex items-center gap-2 bg-black/50 px-2 rounded"><span class="w-2 h-2 bg-white shadow-[0_0_5px_white]"></span> Aliado</div>
+                <div class="flex items-center gap-2 bg-black/50 px-2 rounded"><span class="w-2 h-2 bg-yellow-400 shadow-[0_0_6px_#facc15]"></span> Tu Objetivo</div>
             </div>
 
             <div class="relative w-full aspect-video drop-shadow-[0_0_15px_rgba(0,255,255,0.3)]">
                 <svg viewBox="0 0 569 392" xmlns="http://www.w3.org/2000/svg" class="w-full h-auto select-none" id="spain-map">
-                     @include('game.partials.map-svg')
+                     {!! file_get_contents(resource_path('views/game/partials/map-svg.blade.php')) !!}
                 </svg>
 
                 {{-- PANEL DE ATAQUE (Tooltip grande) --}}
@@ -198,6 +214,7 @@
                     <div class="flex flex-col md:flex-row justify-between items-center gap-4">
                         <div class="text-left">
                             <h3 id="panel-title" class="text-2xl font-black italic text-white mb-1 neon-text">ZONA</h3>
+                            <p id="panel-badges" class="text-[10px] font-mono text-yellow-300 mb-1 hidden"></p>
                             <p class="text-xs text-gray-400 tracking-widest">PROPIEDAD ACTUAL:</p>
                             <p id="panel-owner" class="text-lg font-bold text-white tracking-widest">NEUTRAL</p>
                         </div>
@@ -235,8 +252,34 @@
                             <span class="text-red-500 font-bold flex items-center gap-1">OFFLINE ●</span>
                         @endif
                     </div>
+                    <div class="flex justify-between items-center pt-1 border-t border-gray-800/80">
+                        <span class="text-gray-400">TU PODER:</span>
+                        <span class="text-yellow-400 font-bold">{{ $myPower }} PTS</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-gray-400">OBJETIVO:</span>
+                        <span id="hud-current-target" class="text-cyan-300 font-bold truncate max-w-[140px]">{{ $currentVoteName ?? 'Sin asignar' }}</span>
+                    </div>
                 </div>
             </div>
+
+            @if(isset($myActiveBuffs) && $myActiveBuffs->count() > 0)
+            <div class="bg-green-950/40 border border-green-500/40 p-3 rounded backdrop-blur-sm shadow-lg text-left">
+                <p class="text-[10px] font-mono tracking-widest mb-2 text-green-400 border-b border-green-900 pb-1">🟢 BUFFS DE EQUIPO ACTIVOS</p>
+                <div class="space-y-1 text-xs font-mono">
+                    @foreach($myActiveBuffs as $buff)
+                        <div class="flex justify-between items-center">
+                            <span class="text-gray-200">
+                                @if(Str::contains($buff->item_code, 'attack')) ⚔️ Ataque
+                                @elseif(Str::contains($buff->item_code, 'defense')) 🛡️ Defensa
+                                @else ⚡ Táctico @endif
+                            </span>
+                            <span class="text-green-400 font-bold">x{{ $buff->multiplier }}</span>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+            @endif
 
             <div class="bg-black/80 border border-cyan-500/30 p-4 rounded backdrop-blur-sm shadow-lg relative overflow-hidden group">
                 <div class="absolute -right-4 -top-4 text-6xl opacity-5 group-hover:opacity-10 transition-opacity">⏳</div>
@@ -263,17 +306,22 @@
                     <p class="text-[10px] text-gray-400 uppercase tracking-widest">DOMINIO GLOBAL</p>
                     <span class="text-[9px] text-cyan-700 bg-cyan-900/20 px-1 rounded">TOP TEAMS</span>
                 </div>
-                <div class="overflow-y-auto no-scrollbar space-y-1 pr-1 flex-1">
+                    <div class="overflow-y-auto no-scrollbar space-y-1 pr-1 flex-1">
                     @foreach($globalLeaderboard as $rank)
                         <div class="flex justify-between items-center p-2 rounded bg-gradient-to-r from-gray-900/80 to-transparent border-l-2 hover:bg-gray-800 transition-colors"
-                             style="border-left-color: {{ $rank->team->color }}">
-                            <div class="flex items-center gap-3">
-                                <div class="w-2 h-2 rounded-full shadow-[0_0_5px_currentColor]" style="background-color: {{ $rank->team->color }}; color: {{ $rank->team->color }}"></div>
-                                <span class="text-xs font-bold text-gray-300 truncate w-24">{{ $rank->team->name }}</span>
+                             style="border-left-color: {{ $rank['team']->color }}">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <div class="w-2 h-2 rounded-full shrink-0 shadow-[0_0_5px_currentColor]" style="background-color: {{ $rank['team']->color }}; color: {{ $rank['team']->color }}"></div>
+                                <span class="text-xs font-bold text-gray-300 truncate">{{ $rank['team']->name }}</span>
+                                @if(!empty($controlledRegions[$rank['team']->id]))
+                                    <span class="text-[9px] px-1 rounded bg-yellow-500/20 text-yellow-300 font-mono" title="Comunidades controladas (+10% DEF): {{ implode(', ', $controlledRegions[$rank['team']->id]) }}">
+                                        🏛️{{ count($controlledRegions[$rank['team']->id]) }}
+                                    </span>
+                                @endif
                             </div>
-                            <div class="flex items-baseline gap-1">
-                                <span class="text-sm font-mono font-bold text-white">{{ $rank->total }}</span>
-                                <span class="text-[8px] text-gray-600">ZONAS</span>
+                            <div class="flex items-baseline gap-1 shrink-0">
+                                <span class="text-sm font-mono font-bold text-white">{{ $rank['total'] }}</span>
+                                <span class="text-[8px] text-gray-500">PTS ({{ $rank['zones'] }}Z)</span>
                             </div>
                         </div>
                     @endforeach
@@ -384,6 +432,56 @@
     </div>
 
     {{-- Script de apertura/cierre --}}
+    @if(!empty($lastResolvedTurn))
+        <div id="turn-summary-modal" class="fixed inset-0 z-[9998] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 hidden">
+            <div class="bg-gray-900 border-2 border-cyan-500 max-w-lg w-full rounded-lg p-6 text-left shadow-[0_0_40px_rgba(6,182,212,0.35)] relative">
+                <button onclick="closeTurnSummary()" class="absolute top-3 right-4 text-gray-500 hover:text-white text-2xl font-bold">&times;</button>
+                <p class="text-[10px] font-mono text-cyan-400 tracking-widest uppercase">📡 INFORME POST-BATALLA</p>
+                <h3 class="text-2xl font-black italic text-white mt-1 mb-4">RESUMEN TURNO R{{ $lastResolvedTurn->turn_number }}</h3>
+                <div class="space-y-2 text-xs font-mono bg-black/60 p-4 rounded border border-gray-800">
+                    <div class="flex justify-between">
+                        <span class="text-gray-400">Territorios cambiados:</span>
+                        <span class="text-yellow-400 font-bold">{{ $lastResolvedTurn->changes_count }}</span>
+                    </div>
+                    @if(!empty($lastResolvedTurn->mvp_attack_name))
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">⚔️ Ariete del Turno:</span>
+                            <span class="text-red-400 font-bold">{{ $lastResolvedTurn->mvp_attack_name }} ({{ $lastResolvedTurn->mvp_attack_power }} pts)</span>
+                        </div>
+                    @endif
+                    @if(!empty($lastResolvedTurn->mvp_defense_name))
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">🛡️ MVP Defensivo:</span>
+                            <span class="text-blue-400 font-bold">{{ $lastResolvedTurn->mvp_defense_name }} ({{ $lastResolvedTurn->mvp_defense_power }} pts)</span>
+                        </div>
+                    @endif
+                    @if(!empty($lastResolvedTurn->battle_zone_name))
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">🔥 Batalla del Turno:</span>
+                            <span class="text-white font-bold">{{ $lastResolvedTurn->battle_zone_name }}</span>
+                        </div>
+                    @endif
+                </div>
+                <div class="mt-5 flex justify-end gap-2">
+                    <a href="{{ route('conquest.news') }}" class="px-4 py-2 text-xs font-bold uppercase bg-red-900/40 border border-red-500/50 text-red-300 hover:bg-red-800">📰 Ver WarFeed</a>
+                    <button onclick="closeTurnSummary()" class="px-5 py-2 text-xs font-bold uppercase bg-cyan-600 hover:bg-cyan-500 text-black rounded">Entendido</button>
+                </div>
+            </div>
+        </div>
+        <script>
+            function closeTurnSummary() {
+                const m = document.getElementById('turn-summary-modal');
+                if (m) m.classList.add('hidden');
+                localStorage.setItem('cq_seen_turn_{{ $lastResolvedTurn->turn_number }}', '1');
+            }
+            document.addEventListener('DOMContentLoaded', () => {
+                if (!localStorage.getItem('cq_seen_turn_{{ $lastResolvedTurn->turn_number }}')) {
+                    const m = document.getElementById('turn-summary-modal');
+                    if (m) m.classList.remove('hidden');
+                }
+            });
+        </script>
+    @endif
     <script>
         function toggleFactionStats() {
             const modal = document.getElementById('faction-stats-modal');
@@ -407,8 +505,86 @@
     const myTeamId = {{ Auth::user()->activeTeam ? Auth::user()->activeTeam->id : 'null' }};
     const isVotingEnabled = @json($votingEnabled);
 
-    // AQUÍ ESTÁ EL CAMBIO: Recogemos el voto actual del usuario desde PHP
-    const myCurrentVoteSlug = @json($currentVoteSlug);
+    // AQUÍ ESTÁ EL CAMBIO: Recogemos el voto actual del usuario desde PHP (mutable para actualizar sin recargar)
+    let myCurrentVoteSlug = @json($currentVoteSlug);
+    const fortifiedZoneIds = @json($fortifiedZoneIds ?? []);
+    const myLocalProvinces = @json($myLocalProvinces ?? []);
+    let currentMapFilter = 'all';
+    let lastChatMessageId = 0;
+
+    function setMapFilter(filter, btn) {
+        currentMapFilter = filter;
+        document.querySelectorAll('.map-filter-btn').forEach(b => {
+            b.className = 'map-filter-btn px-2.5 py-2 rounded border border-gray-700 bg-black/70 text-gray-400 hover:text-white';
+        });
+        if (btn) {
+            btn.className = 'map-filter-btn px-2.5 py-2 rounded border border-cyan-500 bg-cyan-900/40 text-white font-bold';
+        }
+        zonesData.forEach(z => paintZoneElement(z));
+    }
+
+    function escapeHtml(str) {
+        const div = document.createElement('div');
+        div.textContent = str == null ? '' : String(str);
+        return div.innerHTML;
+    }
+
+    function paintZoneElement(zone) {
+        const mapElement = document.getElementById(zone.slug);
+        if (!mapElement) return;
+
+        let fillColor = '#2d3748';
+        let strokeColor = '#4a5568';
+        let strokeWidth = '0.5px';
+        let fillOpacity = '1';
+
+        if (zone.team) {
+            if (myTeamId && zone.team.id === myTeamId) {
+                fillColor = zone.team.color;
+                fillOpacity = '0.5';
+                strokeColor = '#ffffff';
+                strokeWidth = '1.5px';
+            } else {
+                fillColor = '#7f1d1d';
+                fillOpacity = '0.9';
+                strokeColor = zone.team.color;
+                strokeWidth = '1.0px';
+            }
+        }
+
+        if (fortifiedZoneIds.includes(zone.id)) {
+            strokeColor = '#38bdf8';
+            strokeWidth = '2.0px';
+        }
+
+        // Resaltar visualmente la provincia que el jugador está atacando actualmente
+        if (myCurrentVoteSlug && zone.slug === myCurrentVoteSlug) {
+            strokeColor = '#facc15';
+            strokeWidth = '2.4px';
+        }
+
+        // Aplicar filtro visual
+        let dimmed = false;
+        if (currentMapFilter === 'mine' && (!myTeamId || !zone.team || zone.team.id !== myTeamId)) dimmed = true;
+        if (currentMapFilter === 'capitals' && !zone.is_capital) dimmed = true;
+        if (currentMapFilter === 'fortified' && !fortifiedZoneIds.includes(zone.id)) dimmed = true;
+        if (dimmed) fillOpacity = '0.12';
+
+        mapElement.style.setProperty('fill', fillColor, 'important');
+        mapElement.style.setProperty('fill-opacity', fillOpacity, 'important');
+        mapElement.style.setProperty('stroke', strokeColor, 'important');
+        mapElement.style.setProperty('stroke-width', strokeWidth, 'important');
+
+        const children = mapElement.querySelectorAll('path, polygon, rect');
+        if (children.length > 0) {
+            children.forEach(child => {
+                child.style.setProperty('fill', fillColor, 'important');
+                child.style.setProperty('fill-opacity', fillOpacity, 'important');
+                child.style.setProperty('stroke', strokeColor, 'important');
+                child.style.setProperty('stroke-width', strokeWidth, 'important');
+            });
+        }
+    }
 
     let currentSelectedSlug = null;
     let chatInterval = null;
@@ -457,43 +633,18 @@
                 mapElement.style.cursor = 'pointer';
                 mapElement.style.transition = 'all 0.3s';
 
-                let fillColor = '#2d3748';
-                let strokeColor = '#4a5568';
-                let strokeWidth = "0.5px";
-                let fillOpacity = "1";
                 let isEnemy = false;
                 let isMine = false;
 
                 if (zone.team) {
                     if (myTeamId && zone.team.id === myTeamId) {
                         isMine = true;
-                        fillColor = zone.team.color;
-                        fillOpacity = "0.5";
-                        strokeColor = '#ffffff';
-                        strokeWidth = "1.5px";
                     } else {
                         isEnemy = true;
-                        fillColor = '#7f1d1d';
-                        fillOpacity = "0.9";
-                        strokeColor = zone.team.color;
-                        strokeWidth = "1.0px";
                     }
                 }
 
-                mapElement.style.setProperty('fill', fillColor, 'important');
-                mapElement.style.setProperty('fill-opacity', fillOpacity, 'important');
-                mapElement.style.setProperty('stroke', strokeColor, 'important');
-                mapElement.style.setProperty('stroke-width', strokeWidth, 'important');
-
-                const children = mapElement.querySelectorAll('path, polygon, rect');
-                if(children.length > 0) {
-                    children.forEach(child => {
-                        child.style.setProperty('fill', fillColor, 'important');
-                        child.style.setProperty('fill-opacity', fillOpacity, 'important');
-                        child.style.setProperty('stroke', strokeColor, 'important');
-                        child.style.setProperty('stroke-width', strokeWidth, 'important');
-                    });
-                }
+                paintZoneElement(zone);
 
                 // Radar Effect (Si hay actividad)
                 if(teamStats[zone.id] && teamStats[zone.id].votes > 0) {
@@ -567,8 +718,23 @@
         const btn = document.getElementById('btn-attack');
         const btnText = document.getElementById('btn-text');
 
-        // 1. Títulos y Colores
+        // 1. Títulos, Badges y Colores
         titleEl.innerText = zoneInfo.name.toUpperCase();
+        const badgesEl = document.getElementById('panel-badges');
+        if (badgesEl) {
+            const badges = [];
+            if (zoneInfo.is_capital) badges.push('👑 CAPITAL (x2 PTS)');
+            if (zoneInfo.region) badges.push('📍 ' + zoneInfo.region.toUpperCase());
+            if (fortifiedZoneIds.includes(zoneInfo.id)) badges.push('🛡️ FORTIFICADA (x1.5 DEF)');
+            if ((zoneInfo.streak || 0) >= 2) badges.push(`🔥 RACHA ${zoneInfo.streak}T`);
+            if (myLocalProvinces.includes((zoneInfo.name || '').toLowerCase())) badges.push('⚡ IMPULSO LOCAL (+25%)');
+            if (badges.length > 0) {
+                badgesEl.innerText = badges.join(' · ');
+                badgesEl.classList.remove('hidden');
+            } else {
+                badgesEl.classList.add('hidden');
+            }
+        }
         let ownerName = "TERRITORIO NEUTRAL";
         let ownerColor = "#ffffff";
         let titleClass = "text-white";
@@ -704,10 +870,27 @@
         .then(data => {
             msg.classList.remove('hidden');
             if(data.success) {
+                const previousSlug = myCurrentVoteSlug;
+                myCurrentVoteSlug = data.zone_slug || currentSelectedSlug;
+
+                // Repintar zona anterior y nueva zona objetivo en el mapa SVG sin recargar
+                if (previousSlug) {
+                    const prevZone = zonesData.find(z => z.slug === previousSlug);
+                    if (prevZone) paintZoneElement(prevZone);
+                }
+                const newZone = zonesData.find(z => z.slug === myCurrentVoteSlug);
+                if (newZone) paintZoneElement(newZone);
+
+                const hudTarget = document.getElementById('hud-current-target');
+                if (hudTarget && data.zone_name) {
+                    hudTarget.innerText = data.zone_name;
+                }
+
                 msg.className = "mt-2 text-xs font-bold text-center text-green-400 animate-pulse";
-                msg.innerText = "ORDEN RECIBIDA. ACTUALIZANDO SATÉLITE...";
-                btnText.innerText = "✅ RECARGANDO...";
-                setTimeout(() => { window.location.reload(); }, 1000);
+                msg.innerText = data.message || "ORDEN RECIBIDA. OBJETIVO FIJADO.";
+                btn.disabled = true;
+                btnText.innerText = "🎯 OBJETIVO FIJADO";
+                btn.className = "w-full py-3 pr-2 font-bold text-sm md:text-lg flex justify-center items-center gap-2 border border-blue-500 text-blue-300 cursor-not-allowed bg-blue-900/40 rounded shadow-[0_0_15px_rgba(59,130,246,0.4)]";
             } else {
                 msg.className = "mt-2 text-xs font-bold text-center text-red-400";
                 msg.innerText = data.error || "Error al procesar";
@@ -730,28 +913,45 @@
         if(arrow) arrow.classList.toggle('rotate-180');
     }
 
-    function cargarChat() {
-        fetch("{{ route('chat.fetch') }}")
+    function cargarChat(forceFull = false) {
+        if (document.hidden && !forceFull) return;
+
+        const url = lastChatMessageId > 0 && !forceFull
+            ? `{{ route('chat.fetch') }}?after_id=${lastChatMessageId}`
+            : `{{ route('chat.fetch') }}`;
+
+        fetch(url)
         .then(r => r.json())
         .then(data => {
              const chatBox = document.getElementById('chat-messages');
              if(!chatBox) return;
-             chatBox.innerHTML = '';
-             if(data.length === 0) {
-                 chatBox.innerHTML = '<p class="text-gray-600 text-center italic mt-4">Canal silencioso...</p>';
+
+             if (lastChatMessageId === 0 || forceFull) {
+                 chatBox.innerHTML = '';
+                 if(data.length === 0) {
+                     chatBox.innerHTML = '<p class="text-gray-600 text-center italic mt-4">Canal silencioso...</p>';
+                     return;
+                 }
+             } else if (data.length === 0) {
                  return;
              }
+
+             const currentUserName = @json(Auth::user()->name);
              data.forEach(msg => {
-                 const isMe = msg.user.name === "{{ Auth::user()->name }}";
-                 const auraTier = msg.user.aura_tier || null;
+                 if (msg.id && msg.id > lastChatMessageId) {
+                     lastChatMessageId = msg.id;
+                 }
+                 const userName = msg.user ? msg.user.name : 'Agente';
+                 const isMe = userName === currentUserName;
+                 const auraTier = msg.user ? (msg.user.aura_tier || null) : null;
                  const color = auraTier === 'oro' ? 'text-yellow-300' : (auraTier === 'plata' ? 'text-sky-300' : (auraTier === 'bronce' ? 'text-amber-500' : (isMe ? 'text-cyan-400' : 'text-yellow-500')));
                  const badge = auraTier === 'oro' ? '👑 ' : (auraTier === 'plata' ? '◆ ' : (auraTier === 'bronce' ? '❖ ' : ''));
                  const align = isMe ? 'text-right' : 'text-left';
                  const bg = isMe ? 'bg-cyan-900/20' : 'bg-transparent';
                  chatBox.innerHTML += `
                     <div class="mb-1 p-1 rounded ${align} ${bg}">
-                        <span class="font-bold ${color} text-[10px] uppercase block">${badge}${msg.user.name}</span>
-                        <span class="text-gray-300 break-words">${msg.message}</span>
+                        <span class="font-bold ${color} text-[10px] uppercase block">${badge}${escapeHtml(userName)}</span>
+                        <span class="text-gray-300 break-words">${escapeHtml(msg.message)}</span>
                     </div>`;
              });
              chatBox.scrollTop = chatBox.scrollHeight;

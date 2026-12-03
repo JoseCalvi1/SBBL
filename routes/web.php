@@ -19,12 +19,12 @@ Route::get('/cron/ejecutar-turno/conquista-modo-manual-SBBLS2', function (\Illum
         abort(403, 'Acceso no autorizado.');
     }
 
-    set_time_limit(0);
+    @set_time_limit(120);
     try {
         Artisan::call('game:resolve');
         return '✅ TURNO EJECUTADO CORRECTAMENTE. Log: <br><pre>' . Artisan::output() . '</pre>';
-    } catch (\Exception $e) {
-        return '❌ ERROR: ' . $e->getMessage();
+    } catch (\Throwable $e) {
+        return '❌ ERROR: ' . $e->getMessage() . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')';
     }
 });
 

@@ -5,7 +5,7 @@
         <div class="flex items-center gap-2">
             <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
             <span class="text-yellow-500 font-bold tracking-widest text-[10px] uppercase">
-                CANAL: {{ Str::limit(Auth::user()->activeTeam->name, 15) }}
+                CANAL: {{ Str::limit(optional(Auth::user()->active_team)->name ?? 'EQUIPO', 15) }}
             </span>
         </div>
         <span id="chat-arrow" class="text-yellow-500 text-xs transition-transform duration-300 transform">▲</span>
@@ -18,13 +18,12 @@
         <div id="pinned-display">
             <p class="text-[9px] text-yellow-600 uppercase tracking-widest mb-1">⚠️ ORDEN PRIORITARIA</p>
             <p id="motd-text" class="text-xs font-bold text-yellow-400 font-mono animate-pulse">
-                {{ Auth::user()->activeTeam->pinned_message ?? 'ESPERANDO ÓRDENES...' }}
+                {{ optional(Auth::user()->active_team)->pinned_message ?? 'ESPERANDO ÓRDENES...' }}
             </p>
         </div>
 
         {{-- EDICIÓN (Solo Capitán) --}}
-        {{-- Verify `captain_id` exists on your Team model. If you used `is_captain` on User model instead, change condition to: Auth::user()->is_captain --}}
-        @if(Auth::user()->id == Auth::user()->activeTeam->captain_id)
+        @if(!empty($isCaptain) || Auth::user()->isCaptainOf())
             <button onclick="toggleMotdEdit()" class="absolute top-2 right-2 text-[10px] text-gray-500 hover:text-white opacity-0 group-hover:opacity-100 transition-opacity">
                 ✏️ EDITAR
             </button>
@@ -32,7 +31,7 @@
             <div id="pinned-edit" class="hidden mt-2">
                 <input type="text" id="motd-input" maxlength="100"
                     class="w-full bg-black text-yellow-400 text-xs border border-yellow-600 p-1 mb-1"
-                    value="{{ Auth::user()->activeTeam->pinned_message }}">
+                    value="{{ optional(Auth::user()->active_team)->pinned_message }}">
                 <div class="flex gap-2 justify-center">
                     <button onclick="saveMotd()" class="bg-yellow-600 text-black text-[10px] px-2 py-1 font-bold">GUARDAR</button>
                     <button onclick="toggleMotdEdit()" class="text-gray-400 text-[10px] px-2 py-1">CANCELAR</button>
