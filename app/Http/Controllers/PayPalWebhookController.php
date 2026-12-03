@@ -8,10 +8,13 @@ use App\Models\Plan;
 use App\Models\Raffle;
 use App\Models\Subscription;
 use App\Models\TreasuryLog;
+use App\Models\User;
 use App\Services\Payment\PayPalService;
 use App\Services\Payment\TreasuryService;
 use App\Services\Subscription\SubscriptionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class PayPalWebhookController extends Controller
@@ -98,30 +101,20 @@ class PayPalWebhookController extends Controller
             }
 
             $sub = Subscription::where('paypal_subscription_id', $subId)->first();
+            $justProvisionedFromWebhook = false;
+
+            if (!$sub && in_array($event, ['BILLING.SUBSCRIPTION.ACTIVATED', 'PAYMENT.SALE.COMPLETED', 'PAYMENT.CAPTURE.COMPLETED'], true)) {
+                $sub = $this->provisionSubscriptionFromWebhook($subId, $resource);
+                if ($sub) {
+                    $justProvisionedFromWebhook = true;
+                }
+            }
 
             if (!$sub) {
-                $paypalPlanId = $resource['plan_id'] ?? null;
-                $resolvedPlan = null;
-                $resolvedPeriod = 'monthly';
-
-                if ($paypalPlanId) {
-                    $resolvedPlan = Plan::where('paypal_plan_monthly_id', $paypalPlanId)->first();
-                    if (!$resolvedPlan) {
-                        $resolvedPlan = Plan::where('paypal_plan_annual_id', $paypalPlanId)->first();
-                        if ($resolvedPlan) {
-                            $resolvedPeriod = 'annual';
-                        }
-                    }
-                }
-
-                // Sin user_id en el webhook no podemos violar la FK NOT NULL de subscriptions.user_id;
-                // dejamos traza y esperamos a que confirm() vincule la suscripción o que se asigne desde admin.
                 Log::warning('PayPalWebhookController: Webhook de suscripción sin registro local vinculado todavía.', [
                     'event_type'             => $event,
                     'paypal_subscription_id' => $subId,
-                    'paypal_plan_id'         => $paypalPlanId,
-                    'resolved_plan_id'       => $resolvedPlan ? $resolvedPlan->id : null,
-                    'resolved_period'        => $resolvedPeriod,
+                    'paypal_plan_id'         => $resource['plan_id'] ?? null,
                 ]);
                 return response()->json(['ok' => true, 'message' => 'Suscripción pendiente de vinculación local']);
             }
@@ -150,7 +143,7 @@ class PayPalWebhookController extends Controller
                         ->whereNull('paypal_capture_id')
                         ->first();
 
-                    if (!$initialPlaceholder) {
+                    if (!$initialPlaceholder && !$justProvisionedFromWebhook) {
                         $baseDate = ($sub->ended_at && $sub->ended_at->gt(now())) ? $sub->ended_at->copy() : now();
                         $newEnd = $sub->period === 'annual'
                             ? $baseDate->addYear()
@@ -279,5 +272,99 @@ class PayPalWebhookController extends Controller
             'raffle_id'         => $raffleId,
             'carrito_id'        => $carritoId,
         ]);
+    }
+
+    /**
+     * Auto-vincula una suscripción PayPal cuando el pago con tarjeta/3DS completa vía Webhook
+     * sin que el navegador haya llegado a ejecutar PayPalController::confirm().
+     */
+    private function provisionSubscriptionFromWebhook(string $subId, array $resource): ?Subscription
+    {
+        $paypalPlanId = $resource['plan_id'] ?? null;
+        $customId = $resource['custom_id'] ?? null;
+        $subscriberEmail = data_get($resource, 'subscriber.email_address');
+
+        // Si es PAYMENT.SALE.COMPLETED, puede no incluir plan_id ni custom_id: consultamos la suscripción en PayPal
+        if (!$paypalPlanId || (!$customId && !$subscriberEmail)) {
+            try {
+                $token = $this->paypalService->getAccessToken();
+                $verifySsl = app()->environment('production')
+                    ? true
+                    : ((bool) config('paypal.validate_ssl', true) && !app()->environment('local'));
+
+                $resp = Http::withOptions(['verify' => $verifySsl])
+                    ->withToken($token)
+                    ->timeout(20)
+                    ->get($this->paypalService->getBaseUrl() . '/v1/billing/subscriptions/' . urlencode($subId));
+
+                if ($resp->ok()) {
+                    $subData = $resp->json();
+                    $paypalPlanId = $paypalPlanId ?: ($subData['plan_id'] ?? null);
+                    $customId = $customId ?: ($subData['custom_id'] ?? null);
+                    $subscriberEmail = $subscriberEmail ?: data_get($subData, 'subscriber.email_address');
+                }
+            } catch (\Throwable $e) {
+                Log::warning('PayPalWebhookController: No se pudo consultar la suscripción en PayPal: ' . $e->getMessage());
+            }
+        }
+
+        if (!$paypalPlanId) {
+            return null;
+        }
+
+        $resolvedPeriod = 'monthly';
+        $resolvedPlan = Plan::where('paypal_plan_monthly_id', $paypalPlanId)->first();
+        if (!$resolvedPlan) {
+            $resolvedPlan = Plan::where('paypal_plan_annual_id', $paypalPlanId)->first();
+            if ($resolvedPlan) {
+                $resolvedPeriod = 'annual';
+            }
+        }
+
+        if (!$resolvedPlan) {
+            return null;
+        }
+
+        $user = null;
+        if ($customId && is_numeric($customId)) {
+            $user = User::find((int) $customId);
+        }
+        if (!$user && $subscriberEmail) {
+            $user = User::where('email', $subscriberEmail)->first();
+        }
+
+        if (!$user) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($user, $resolvedPlan, $resolvedPeriod, $subId) {
+            $existing = Subscription::where('paypal_subscription_id', $subId)->lockForUpdate()->first();
+            if ($existing) {
+                return $existing;
+            }
+
+            Subscription::where('user_id', $user->id)
+                ->where('status', 'active')
+                ->update(['status' => 'canceled']);
+
+            $started = now();
+            $ended = $resolvedPeriod === 'annual'
+                ? $started->copy()->addYear()
+                : $started->copy()->addMonth();
+
+            $created = Subscription::create([
+                'user_id'                => $user->id,
+                'plan_id'                => $resolvedPlan->id,
+                'period'                 => $resolvedPeriod,
+                'paypal_subscription_id' => $subId,
+                'status'                 => 'active',
+                'started_at'             => $started,
+                'ended_at'               => $ended,
+            ]);
+
+            app(SubscriptionService::class)->forgetSupportersCache();
+
+            return $created;
+        });
     }
 }

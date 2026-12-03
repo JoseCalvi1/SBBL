@@ -319,6 +319,8 @@ class HubController extends Controller
         $event->status = 'LIVE';
         $event->save();
 
+        app(\App\Services\Fantasy\FantasyService::class)->snapshotLineups((int) $event->id);
+
         return response()->json(['success' => true, 'message' => '✅ ¡Torneo en curso! Inscripciones bloqueadas.']);
     }
 

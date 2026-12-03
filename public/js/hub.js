@@ -432,15 +432,11 @@
                 else if (pts >= 35) divTheme = { name: 'ORO', color: 'text-yellow-400', bg: 'bg-yellow-950/40 border-yellow-700/50' };
                 else if (pts >= 21) divTheme = { name: 'PLATA', color: 'text-gray-300', bg: 'bg-gray-800/80 border-gray-500/50' };
 
-                const bladerNameHtml = typeof window.sbblAuraNameHtml === 'function'
-                    ? window.sbblAuraNameHtml(blader.user ? blader.user.name : 'Desconocido', blader.aura_tier, 'font-bold text-sm')
-                    : (blader.user ? blader.user.name : 'Desconocido');
-
                 htmlTemp += `
                     <div class="flex items-center justify-between p-3 rounded-xl border ${rank <= 3 ? 'border-yellow-500/30 bg-yellow-900/10' : 'border-gray-800 bg-gray-900'} shadow-sm transition-all relative overflow-hidden">
                         <div class="flex items-center gap-3">
                             <div class="font-mono text-2xl font-black italic w-8 text-center ${rank <= 1 ? 'text-yellow-400' : (rank === 2 ? 'text-gray-300' : (rank === 3 ? 'text-orange-400' : 'text-gray-600'))}">#${rank}</div>
-                            <div><button onclick="abrirPerfil('${blader.user_id || blader.id}')" class="text-white font-bold text-sm truncate max-w-[175px] leading-tight text-left hover:text-cyan-400 transition-colors focus:outline-none relative z-10">${bladerNameHtml}</button><p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mt-0.5"><i class="fas fa-map-marker-alt text-red-500/70 mr-1"></i>${blader.region ? blader.region.name : '---'}</p></div>
+                            <div><button onclick="abrirPerfil('${blader.user_id || blader.id}')" class="text-white font-bold text-sm truncate max-w-[150px] leading-tight text-left hover:text-cyan-400 transition-colors focus:outline-none relative z-10">${blader.user ? blader.user.name : 'Desconocido'}</button><p class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mt-0.5"><i class="fas fa-map-marker-alt text-red-500/70 mr-1"></i>${blader.region ? blader.region.name : '---'}</p></div>
                         </div>
                         <div class="text-right flex flex-col items-end"><span class="font-mono text-lg font-black text-white">${pts} <span class="text-[10px] text-gray-500">PTS</span></span><span class="text-[8px] px-1.5 py-0.5 rounded border font-bold tracking-widest mt-1 ${divTheme.bg} ${divTheme.color}">${divTheme.name}</span></div>
                     </div>`;

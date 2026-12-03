@@ -40,6 +40,30 @@ Route::get('/limpiar-cache', function (\Illuminate\Http\Request $request) {
     return '¡Caché borrada correctamente!';
 });
 
+Route::get('/cron/fantasy-weekly', function (\Illuminate\Http\Request $request) {
+    $expectedToken = (string) config('sbbl.cron_token');
+    $providedToken = (string) ($request->header('X-Cron-Token') ?: $request->query('token', ''));
+
+    if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+        abort(403, 'Acceso no autorizado.');
+    }
+
+    Artisan::call('fantasy:weekly-rewards');
+    return '<pre>' . Artisan::output() . '</pre>';
+});
+
+Route::get('/cron/fantasy-monthly', function (\Illuminate\Http\Request $request) {
+    $expectedToken = (string) config('sbbl.cron_token');
+    $providedToken = (string) ($request->header('X-Cron-Token') ?: $request->query('token', ''));
+
+    if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+        abort(403, 'Acceso no autorizado.');
+    }
+
+    Artisan::call('fantasy:monthly-rewards');
+    return '<pre>' . Artisan::output() . '</pre>';
+});
+
 /*
 |--------------------------------------------------------------------------
 | 2. API Y MOTOR DE TORNEOS COMPARTIDO (Accesible desde Web y Hub)

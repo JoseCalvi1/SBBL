@@ -1,5 +1,5 @@
 <template>
-    <div class="fantasy-app-container">
+    <div class="fantasy-app-container" :class="'theme-' + (cosmetics.theme || 'default')">
 
         <transition name="slide-down">
             <div v-if="toast.show" class="cyber-toast" :class="toast.type">
@@ -24,7 +24,10 @@
         <header class="cyber-header">
             <div class="header-top">
                 <h2 class="cyber-title">FANTASY // <span class="neon-text">SBBL</span></h2>
-                <div class="status-bar"><span class="status-dot"></span> CONECTADO</div>
+                <div class="status-bar">
+                    <span v-if="cosmetics.sponsor_badge" style="color: #f2a900; margin-right: 8px; font-weight: bold;">{{ cosmetics.sponsor_badge }}</span>
+                    <span class="status-dot"></span> CONECTADO
+                </div>
             </div>
 
             <div class="hud-stats">
@@ -51,15 +54,188 @@
                 <h2 class="neon-text" style="font-size: 1.8rem; margin-bottom: 5px;">CENTRO DE MANDO</h2>
                 <p style="color: #c5c6c7; font-size: 0.9rem;">Bienvenido al terminal de Sponsor.</p>
             </div>
-            <div class="quick-actions" style="display: flex; gap: 10px; flex-wrap: wrap;">
+
+            <div v-if="lastRoundSummary" class="cyber-zone" style="margin-top: 12px; padding: 14px; border-left: 4px solid #00ffcc;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                    <span style="font-family: 'Share Tech Mono'; font-size: 0.72rem; color: #00ffcc;">⚡ ÚLTIMA JORNADA PUNTUADA</span>
+                    <span style="font-family: 'Share Tech Mono'; font-size: 0.72rem; color: #c5c6c7;">{{ lastRoundSummary.date }}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <div style="color: #fff; font-weight: bold; font-size: 1rem;">{{ lastRoundSummary.event_name }}</div>
+                        <div v-if="lastRoundSummary.mvp_name" style="color: #f2a900; font-size: 0.78rem; font-family: 'Share Tech Mono';">
+                            🏆 MVP Torneo: {{ lastRoundSummary.mvp_name }} ({{ lastRoundSummary.mvp_points }} pts)
+                        </div>
+                        <div v-if="lastRoundSummary.my_best_starter" style="color: #66fcf1; font-size: 0.75rem; font-family: 'Share Tech Mono';">
+                            ⭐ Tu mejor titular: {{ lastRoundSummary.my_best_starter }} <span v-if="lastRoundSummary.my_best_starter_captain">👑</span>
+                        </div>
+                    </div>
+                    <div style="font-size: 1.4rem; font-weight: bold; color: #00ffcc; font-family: 'Share Tech Mono';">+{{ lastRoundSummary.total_points }} PTS</div>
+                </div>
+            </div>
+
+            <div v-if="weeklyDuel" class="cyber-zone" style="margin-top: 12px; padding: 14px; border-left: 4px solid #e0129a;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-family: 'Share Tech Mono'; font-size: 0.75rem; color: #e0129a;">⚔️ DUELO 1v1 SEMANAL ({{ weeklyDuel.week_key }})</span>
+                    <span style="font-family: 'Share Tech Mono'; font-size: 0.72rem; color: #f2a900;">🔥 Racha: {{ weeklyDuel.my_streak }} · V: {{ weeklyDuel.my_wins }}</span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.45); padding: 10px 12px; border-radius: 6px;">
+                    <div style="text-align: center; flex: 1;">
+                        <div style="font-size: 0.75rem; color: #66fcf1; font-family: 'Share Tech Mono';">TÚ</div>
+                        <div style="font-size: 1.6rem; font-weight: bold; color: #fff;">{{ weeklyDuel.my_points }}</div>
+                    </div>
+                    <div style="font-weight: bold; color: #e0129a; padding: 0 10px; font-family: 'Share Tech Mono';">VS</div>
+                    <div style="text-align: center; flex: 1;">
+                        <div style="font-size: 0.75rem; color: #f2a900; font-family: 'Share Tech Mono'; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ weeklyDuel.opponent_name }}</div>
+                        <div style="font-size: 1.6rem; font-weight: bold; color: #fff;">{{ weeklyDuel.opponent_points }}</div>
+                    </div>
+                </div>
+                <div style="text-align: center; margin-top: 6px; font-size: 0.72rem; color: #c5c6c7; font-family: 'Share Tech Mono';">
+                    Premio victoria: +{{ weeklyDuel.reward_coins }} ⟠ y +20 💎 (se resuelve el lunes)
+                </div>
+            </div>
+
+            <div class="quick-actions" style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px;">
                 <button @click="changeView('roster')" class="cyber-btn-save" style="flex: 1; min-width: 45%; padding: 12px; font-size: 0.9rem; clip-path: none; border-radius: 4px;">IR AL EQUIPO</button>
                 <button @click="changeView('gacha')" class="cyber-btn-save" style="flex: 1; min-width: 45%; padding: 12px; font-size: 0.9rem; background: #e0129a; color: white; clip-path: none; border-radius: 4px;">ABRIR SOBRES</button>
+                <button @click="changeView('achievements')" class="cyber-btn-save" style="flex: 1; min-width: 45%; padding: 12px; font-size: 0.9rem; background: #1f2833; border: 1px solid #f2a900; color: #f2a900; clip-path: none; border-radius: 4px;">🎯 MISIONES / LOGROS</button>
+                <button @click="changeView('paypal_shop')" class="cyber-btn-save" style="flex: 1; min-width: 45%; padding: 12px; font-size: 0.9rem; background: #1f2833; border: 1px solid #00ffcc; color: #00ffcc; clip-path: none; border-radius: 4px;">✨ COSMÉTICOS / BOTE</button>
                 <button @click="changeView('history')" class="cyber-btn-save" style="flex: 100%; padding: 12px; font-size: 0.9rem; background: transparent; border: 1px solid #45a29e; color: #45a29e; clip-path: none; border-radius: 4px;">◷ VER MI HISTORIAL</button>
+            </div>
+        </div>
+
+        <div v-if="currentView === 'achievements'" class="home-view">
+            <h2 class="cyber-title" style="text-align: center; margin-bottom: 10px; color: #00ffcc;">// MISIONES SEMANALES ({{ weeklyMissionsWeek }})</h2>
+            <p style="text-align: center; color: #c5c6c7; font-size: 0.78rem; margin-bottom: 14px;">Se reinician automáticamente cada lunes.</p>
+            <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px;">
+                <div v-for="m in weeklyMissions" :key="m.key" class="cyber-zone" style="padding: 12px; border-left: 4px solid;" :style="{ borderLeftColor: m.claimed ? '#45a29e' : (m.can_claim ? '#00ffcc' : '#e0129a') }">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div>
+                            <div style="color: #fff; font-weight: bold; font-size: 0.95rem;">🎯 {{ m.title }}</div>
+                            <div style="color: #c5c6c7; font-size: 0.78rem;">{{ m.description }}</div>
+                            <div style="color: #00ffcc; font-family: 'Share Tech Mono'; font-size: 0.75rem; margin-top: 4px;">
+                                Premio: +{{ m.coins }} ⟠ · +{{ m.gems }} 💎 ({{ m.progress }}/{{ m.target }})
+                            </div>
+                        </div>
+                        <button v-if="m.can_claim" @click="claimWeeklyMission(m.key)" class="modal-action-btn buy" style="white-space: nowrap;">RECLAMAR</button>
+                        <span v-else-if="m.claimed" style="color: #45a29e; font-family: 'Share Tech Mono'; font-size: 0.75rem;">✔ COBRADA</span>
+                        <span v-else style="color: #888; font-family: 'Share Tech Mono'; font-size: 0.75rem;">EN CURSO</span>
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="cyber-title" style="text-align: center; margin-bottom: 15px; color: #f2a900;">// LOGROS PERMANENTES</h2>
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <div v-for="ach in achievements" :key="ach.key" class="cyber-zone" style="padding: 14px; border-left: 4px solid;" :style="{ borderLeftColor: ach.claimed ? '#45a29e' : (ach.can_claim ? '#00ffcc' : '#333') }">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
+                        <div>
+                            <div style="color: #fff; font-weight: bold; font-size: 1rem;">{{ ach.title }}</div>
+                            <div style="color: #c5c6c7; font-size: 0.8rem;">{{ ach.description }}</div>
+                            <div style="color: #f2a900; font-family: 'Share Tech Mono'; font-size: 0.75rem; margin-top: 4px;">
+                                Premio: +{{ ach.coins }} ⟠ · +{{ ach.gems }} 💎 ({{ ach.progress }}/{{ ach.target }})
+                            </div>
+                        </div>
+                        <button v-if="ach.can_claim" @click="claimAchievement(ach.key)" class="modal-action-btn buy" style="white-space: nowrap;">RECLAMAR</button>
+                        <span v-else-if="ach.claimed" style="color: #45a29e; font-family: 'Share Tech Mono'; font-size: 0.75rem;">✔ COBRADO</span>
+                        <span v-else style="color: #666; font-family: 'Share Tech Mono'; font-size: 0.75rem;">EN CURSO</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="currentView === 'paypal_shop'" class="home-view">
+            <h2 class="cyber-title" style="text-align: center; margin-bottom: 8px; color: #00ffcc;">// TIENDA COSMÉTICA Y BOTE</h2>
+            <p style="text-align: center; color: #c5c6c7; font-size: 0.8rem; margin-bottom: 15px;">100% No Pay-to-Win: solo cosméticos, comodidad y apoyo directo a premios de la SBBL.</p>
+
+            <div v-if="shopCatalog" class="cyber-zone" style="border-top: 3px solid #f2a900; margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; font-family: 'Share Tech Mono'; font-size: 0.85rem; margin-bottom: 6px;">
+                    <span style="color: #f2a900;">🏆 BOTE COMUNITARIO DE PREMIOS</span>
+                    <span style="color: #fff; font-weight: bold;">{{ shopCatalog.community_pot.amount.toFixed(2) }} €</span>
+                </div>
+                <div style="height: 10px; background: #0b0c10; border-radius: 5px; overflow: hidden; border: 1px solid #333;">
+                    <div :style="{ width: Math.min(100, (shopCatalog.community_pot.amount / shopCatalog.community_pot.goal) * 100) + '%', height: '100%', background: 'linear-gradient(90deg, #f2a900, #00ffcc)' }"></div>
+                </div>
+            </div>
+
+            <div v-if="shopCatalog" class="cyber-zone" style="margin-bottom: 15px;">
+                <h3 style="margin-top: 0; color: #66fcf1; font-size: 0.95rem;">🎨 PERSONALIZAR TERMINAL Y CARTAS</h3>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div>
+                        <label style="font-size: 0.75rem; color: #c5c6c7;">TEMA DEL TERMINAL:</label>
+                        <select class="cyber-select" style="width: 100%; margin-top: 4px;" :value="cosmetics.theme" @change="equipCosmetic('theme', $event.target.value)">
+                            <option v-for="tKey in shopCatalog.owned_cosmetics.theme" :key="tKey" :value="tKey">{{ shopCatalog.cosmetic_labels.theme[tKey] || tKey }}</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size: 0.75rem; color: #c5c6c7;">MARCO DE CARTAS TITULARES:</label>
+                        <select class="cyber-select" style="width: 100%; margin-top: 4px;" :value="cosmetics.card_frame" @change="equipCosmetic('card_frame', $event.target.value)">
+                            <option v-for="fKey in shopCatalog.owned_cosmetics.card_frame" :key="fKey" :value="fKey">{{ shopCatalog.cosmetic_labels.card_frame[fKey] || fKey }}</option>
+                        </select>
+                    </div>
+                    <div v-if="shopCatalog.owned_cosmetics.badge.length > 0">
+                        <label style="font-size: 0.75rem; color: #c5c6c7;">EMBLEMA EN RANKING:</label>
+                        <select class="cyber-select" style="width: 100%; margin-top: 4px;" @change="equipCosmetic('badge', $event.target.value)">
+                            <option value="">Sin emblema</option>
+                            <option v-for="bKey in shopCatalog.owned_cosmetics.badge" :key="bKey" :value="bKey" :selected="cosmetics.sponsor_badge === (shopCatalog.cosmetic_labels.badge[bKey] || bKey)">{{ shopCatalog.cosmetic_labels.badge[bKey] || bKey }}</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="shopCatalog" class="cyber-zone" style="margin-bottom: 15px; border-left: 3px solid #e0129a;">
+                <h3 style="margin-top: 0; color: #e0129a; font-size: 0.95rem;">⚡ PASE DE TEMPORADA COSMÉTICO ({{ shopCatalog.season_pass.active ? 'ACTIVO' : 'BLOQUEADO' }})</h3>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <div v-for="tier in shopCatalog.season_pass.tiers" :key="tier.level" style="display: flex; justify-content: space-between; font-size: 0.8rem; padding: 6px 8px; background: rgba(0,0,0,0.35); border-radius: 4px;">
+                        <span :style="{ color: tier.unlocked ? '#00ffcc' : '#c5c6c7' }">Nv.{{ tier.level }} ({{ tier.points_required }} pts) — {{ tier.label }}</span>
+                        <span>{{ tier.unlocked ? '✅' : '🔒' }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="shopCatalog" style="display: flex; flex-direction: column; gap: 12px;">
+                <div v-for="prod in shopCatalog.products" :key="prod.key" class="cyber-zone" style="padding: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
+                        <div>
+                            <div style="color: #fff; font-weight: bold; font-size: 1rem;">{{ prod.title }}</div>
+                            <div style="color: #c5c6c7; font-size: 0.8rem; margin: 4px 0;">{{ prod.description }}</div>
+                        </div>
+                        <div style="text-align: right; min-width: 90px;">
+                            <div style="color: #f2a900; font-weight: bold; font-size: 1.1rem; margin-bottom: 6px;">{{ prod.price.toFixed(2) }} €</div>
+                            <span v-if="prod.owned" style="color: #45a29e; font-family: 'Share Tech Mono'; font-size: 0.75rem;">✔ ADQUIRIDO</span>
+                            <button v-else @click="openPayPalCheckout(prod)" class="modal-action-btn buy" style="width: 100%; font-size: 0.75rem;">APOYAR</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div v-if="selectedPayPalProduct" class="cyber-modal-overlay" @click.self="closePayPalCheckout" style="z-index: 3500;">
+            <div class="cyber-modal-content" style="border-top-color: #00ffcc;">
+                <button class="close-modal-btn" @click="closePayPalCheckout">X</button>
+                <h3 style="color: #00ffcc; margin-top: 0;">{{ selectedPayPalProduct.title }}</h3>
+                <p style="color: #c5c6c7; font-size: 0.85rem;">{{ selectedPayPalProduct.description }}</p>
+                <p style="color: #f2a900; font-weight: bold; font-size: 1.2rem; text-align: center;">Total: {{ selectedPayPalProduct.price.toFixed(2) }} €</p>
+                <div id="fantasy-paypal-buttons" style="margin-top: 15px; min-height: 50px;"></div>
+                <p v-if="!shopCatalog?.paypal?.configured" style="color: #ff0055; font-size: 0.8rem; text-align: center;">PayPal no está configurado en este entorno.</p>
             </div>
         </div>
 
         <div v-if="currentView === 'history'" class="home-view">
             <h2 class="cyber-title" style="text-align: center; margin-bottom: 20px; color: #45a29e;">// REGISTRO DEL VAR</h2>
+
+            <div v-if="cosmetics.has_qol_pro && proAnalytics" class="cyber-zone" style="margin-bottom: 18px; border-top: 3px solid #00ffcc;">
+                <h3 style="margin-top: 0; color: #00ffcc; font-size: 0.95rem;">📊 ANALÍTICA PRO (ROI)</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-family: 'Share Tech Mono'; font-size: 0.8rem; margin-bottom: 10px;">
+                    <div style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 4px;">Valor Cartera: <strong style="color:#f2a900;">{{ proAnalytics.total_current_value }} ⟠</strong></div>
+                    <div style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 4px;">ROI Total: <strong :style="{ color: proAnalytics.portfolio_roi_pct >= 0 ? '#00ffcc' : '#ff0055' }">{{ proAnalytics.portfolio_roi_pct }}%</strong></div>
+                    <div style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 4px;">Media/Torneo: <strong style="color:#fff;">{{ proAnalytics.avg_points_event }} pts</strong></div>
+                    <div style="background: rgba(0,0,0,0.4); padding: 8px; border-radius: 4px;">Media Top 10: <strong style="color:#66fcf1;">{{ proAnalytics.top10_avg_points }} pts</strong></div>
+                </div>
+            </div>
+            <div v-else class="cyber-zone" style="margin-bottom: 18px; text-align: center; padding: 12px;">
+                <span style="font-size: 0.8rem; color: #c5c6c7;">¿Quieres ver el ROI de tus fichajes y comparativa vs Top 10? </span>
+                <button @click="changeView('paypal_shop')" style="background: none; border: none; color: #00ffcc; text-decoration: underline; cursor: pointer; font-weight: bold;">Ver Terminal QoL Pro</button>
+            </div>
             <div v-if="historyData.length === 0" style="text-align: center; color: #c5c6c7; margin-top: 40px;"><p>Aún no has puntuado en ningún torneo.</p></div>
             <div v-else class="history-list">
                 <div v-for="(record, index) in historyData" :key="index" class="cyber-zone history-card">
@@ -85,6 +261,22 @@
 
         <div v-if="currentView === 'roster'">
 
+            <div class="cyber-zone" style="margin-bottom: 15px; padding: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <span style="font-family: 'Share Tech Mono'; font-size: 0.8rem; color: #66fcf1;">💾 PRESETS ({{ presets.length }}/{{ maxPresetSlots }})</span>
+                    <div style="display: flex; gap: 6px;">
+                        <input v-model="newPresetName" placeholder="Nombre preset..." class="cyber-input" style="padding: 4px 8px; font-size: 0.75rem; width: 130px;">
+                        <button @click="savePreset" class="modal-action-btn buy" style="padding: 4px 10px; font-size: 0.75rem;">GUARDAR</button>
+                    </div>
+                </div>
+                <div v-if="presets.length > 0" style="display: flex; gap: 6px; flex-wrap: wrap;">
+                    <div v-for="pr in presets" :key="pr.id" style="display: flex; align-items: center; gap: 4px; background: #0b0c10; border: 1px solid #45a29e; border-radius: 4px; padding: 4px 8px; font-size: 0.75rem;">
+                        <button @click="applyPreset(pr.id)" style="background: none; border: none; color: #fff; cursor: pointer; font-weight: bold;">▶ {{ pr.name }}</button>
+                        <button @click="deletePreset(pr.id)" style="background: none; border: none; color: #ff0055; cursor: pointer;">✖</button>
+                    </div>
+                </div>
+            </div>
+
             <div class="cyber-zone zone-starters">
                 <div class="zone-header">
                     <h3>[ TITULARES ]</h3>
@@ -94,7 +286,7 @@
                 <draggable v-model="titulares" group="jugadores" class="drag-grid" @change="checkLimit" :disabled="isBulkMode" :fallbackTolerance="5">
                     <div v-for="element in titulares" :key="element.id"
                          class="cyber-card starter-card"
-                         :class="{'is-cap-card': element.id === captainId, 'disabled-card': isBulkMode}"
+                         :class="['frame-' + (cosmetics.card_frame || 'default'), {'is-cap-card': element.id === captainId, 'disabled-card': isBulkMode}]"
                          :style="{ borderBottom: '4px solid ' + (element.player?.detailed_stats?.rarity_color || '#c5c6c7') }"
                          @click="!isBulkMode && openPlayerModal(element, 'roster')">
 
@@ -106,8 +298,10 @@
                         <button class="captain-btn" :class="{'active': element.id === captainId}" @click.stop="!isBulkMode && setCaptain(element.id)">
                             <span v-if="element.id === captainId">👑 CAPITÁN</span><span v-else>BRAZALETE</span>
                         </button>
+                        <img v-if="element.player?.detailed_stats?.avatar_url" :src="element.player.detailed_stats.avatar_url" class="cromo-avatar" alt="">
                         <span class="player-name" v-if="element.player && element.player.user">{{ element.player.user.name }}</span>
-                        <div class="player-price-badge"><span class="coin-icon">⟠</span> {{ element.buy_price }}</div>
+                        <span v-if="element.player?.detailed_stats?.region_name" class="cromo-region">{{ element.player.detailed_stats.region_name }}</span>
+                        <div class="player-price-badge"><span class="coin-icon">⟠</span> {{ element.player?.detailed_stats?.dynamic_price || element.buy_price }}</div>
                     </div>
                 </draggable>
             </div>
@@ -141,11 +335,14 @@
                             🧬 LISTO
                         </div>
 
+                        <img v-if="element.player?.detailed_stats?.avatar_url" :src="element.player.detailed_stats.avatar_url" class="cromo-avatar" alt="">
                         <span class="player-name" v-if="element.player && element.player.user">{{ element.player.user.name }}</span>
-                        <div class="player-price-badge"><span class="coin-icon">⟠</span> {{ element.buy_price }}</div>
+                        <span v-if="element.player?.detailed_stats?.region_name" class="cromo-region">{{ element.player.detailed_stats.region_name }}</span>
+                        <span v-if="element.player?.detailed_stats?.has_upcoming_event" style="font-size: 0.65rem; color: #00ffcc; font-family: 'Share Tech Mono'; margin-top: 2px;">📅 JUEGA PRONTO</span>
+                        <div class="player-price-badge"><span class="coin-icon">⟠</span> {{ element.player?.detailed_stats?.dynamic_price || element.buy_price }}</div>
 
-                        <button v-if="!isBulkMode" @click.stop="sellPlayerConfirm(element.id, element.buy_price)" class="sell-btn">
-                            VENDER ({{ Math.round(element.buy_price * 0.8) }})
+                        <button v-if="!isBulkMode" @click.stop="sellPlayerConfirm(element.id, getSellPrice(element))" class="sell-btn">
+                            VENDER ({{ getSellPrice(element) }})
                         </button>
                     </div>
                 </draggable>
@@ -166,14 +363,24 @@
                         <option value="price_desc">PRECIO: MAYOR A MENOR</option><option value="price_asc">PRECIO: MENOR A MAYOR</option>
                     </select>
                 </div>
+                <div class="filter-row" style="margin-top: 8px;">
+                    <select v-model="marketActivityFilter" class="cyber-select">
+                        <option value="ACTIVE">ACTIVOS DE TEMPORADA</option>
+                        <option value="UPCOMING">CON TORNEO PRÓXIMO 📅</option>
+                        <option value="ALL">TODOS LOS BLADERS</option>
+                    </select>
+                </div>
             </div>
             <div class="drag-grid">
                 <div v-for="player in filteredMarketPlayers" :key="player.id"
                      class="cyber-card market-card"
                      :style="{ borderBottom: '4px solid ' + (player.detailed_stats?.rarity_color || '#c5c6c7') }"
                      @click="openPlayerModal(player, 'market')">
+                    <img v-if="player.detailed_stats?.avatar_url" :src="player.detailed_stats.avatar_url" class="cromo-avatar" alt="">
                     <span class="player-name">{{ player.name }}</span>
-                    <div class="player-price-badge" style="margin: 10px 0;"><span class="coin-icon">⟠</span> {{ player.price }}</div>
+                    <span v-if="player.detailed_stats?.region_name" class="cromo-region">{{ player.detailed_stats.region_name }}</span>
+                    <span v-if="player.has_upcoming_event" style="font-size: 0.65rem; color: #00ffcc; font-family: 'Share Tech Mono'; margin-top: 2px;">📅 JUEGA PRONTO</span>
+                    <div class="player-price-badge" style="margin: 4px 0;"><span class="coin-icon">⟠</span> {{ player.price }}</div>
                     <button @click.stop="buyPlayer(player.id)" class="buy-btn">COMPRAR</button>
                 </div>
             </div>
@@ -181,7 +388,7 @@
 
         <div v-if="currentView === 'gacha'" class="market-view" style="text-align: center; margin-top: 20px;">
             <h2 class="cyber-title" style="color: #e0129a; margin-bottom: 10px;">// EXTRACCIÓN</h2>
-            <p style="color: #c5c6c7; margin-bottom: 30px;">Top 500 Bladers Garantizados.</p>
+            <p style="color: #c5c6c7; margin-bottom: 30px;">Top 80 Bladers Activos Garantizados.</p>
 
             <div class="gacha-pack-container" style="display: flex; flex-direction: column; align-items: center; gap: 20px;">
                 <div class="pack-box normal-pack">
@@ -215,7 +422,28 @@
         </div>
 
         <div v-if="currentView === 'ranking'" class="market-view">
-            <h2 class="cyber-title" style="text-align: center; margin-bottom: 20px; color: #f2a900;">// TOP SPONSORS</h2>
+            <div style="display: flex; justify-content: center; align-items: center; gap: 10px; margin-bottom: 16px;">
+                <h2 class="cyber-title" style="margin: 0; color: #f2a900;">// TOP SPONSORS</h2>
+                <button @click="showScoringInfo = !showScoringInfo"
+                        style="background: rgba(102, 252, 241, 0.12); border: 1px solid #66fcf1; color: #66fcf1; border-radius: 20px; padding: 4px 10px; font-family: 'Share Tech Mono'; font-size: 0.72rem; cursor: pointer;">
+                    ℹ️ ¿CÓMO SE PUNTÚA?
+                </button>
+            </div>
+
+            <div v-if="showScoringInfo" class="cyber-zone" style="margin-bottom: 18px; border-left: 4px solid #66fcf1; padding: 14px; font-size: 0.82rem; line-height: 1.45;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <strong style="color: #66fcf1; font-family: 'Share Tech Mono';">// SISTEMA DE PUNTUACIÓN FANTASY</strong>
+                    <button @click="showScoringInfo = false" style="background: none; border: none; color: #c5c6c7; cursor: pointer; font-weight: bold;">✖</button>
+                </div>
+                <ul style="margin: 0; padding-left: 16px; color: #e2e8f0; display: flex; flex-direction: column; gap: 5px;">
+                    <li><strong>Torneos válidos:</strong> solo puntúan torneos oficiales <strong>Ranking</strong> y <strong>Ranking+</strong> con tus <strong>3 titulares</strong> (foto al empezar en <code>LIVE</code>).</li>
+                    <li><strong>Puesto final (Base):</strong> puntos oficiales SBBL del puesto conseguido <em>(0 pts si termina con 0 victorias)</em>.</li>
+                    <li><strong>Victorias en Arena:</strong> <strong>+2 pts</strong> por cada partida ganada (Suizo o Doble Eliminación).</li>
+                    <li><strong>Finishes (BeyLab):</strong> <strong>+1 pt</strong> por cada <strong>Xtreme Finish</strong> y <strong>+0,5 pts</strong> por cada <strong>Burst / Over Finish</strong> ganado.</li>
+                    <li><strong>Multiplicadores:</strong> <strong>Capitán (👑 x2)</strong>, <strong>Evolución (⚡ x1.2 / x1.5)</strong> y <strong>Objetos equipados</strong> (+0.01 Común, +0.03 Raro, +0.05 Épico).</li>
+                    <li><strong>Créditos y Premios:</strong> cada punto Fantasy da <strong>×10 ⟠</strong> créditos + Top 3 semanal (💎), Mánager del Mes (+250 💎 + 1 mes Aura) y Duelo 1v1 semanal (+250 ⟠ + 20 💎).</li>
+                </ul>
+            </div>
             <div class="market-filters" style="border-color: #f2a900; margin-bottom: 25px;">
                 <input type="text" v-model="searchRanking" placeholder="FILTRAR POR NOMBRE..." class="cyber-input" style="border-color: #f2a900; margin-bottom: 10px;">
                 <div class="filter-row">
@@ -230,7 +458,10 @@
             <div class="ranking-list" style="display: flex; flex-direction: column; gap: 10px;">
                 <div v-for="manager in filteredRanking" :key="manager.position" class="cyber-card" style="height: auto; flex-direction: row; padding: 15px; border-left: 4px solid #f2a900;">
                     <div style="font-size: 1.5rem; font-weight: 700; color: #45a29e; width: 50px;">#{{ manager.position }}</div>
-                    <div style="flex-grow: 1; font-size: 1.1rem; color: #fff; font-weight: bold;">{{ manager.name }}</div>
+                    <div style="flex-grow: 1;">
+                        <div style="font-size: 1.1rem; color: #fff; font-weight: bold;">{{ manager.name }}</div>
+                        <div v-if="manager.sponsor_badge" style="font-size: 0.72rem; color: #f2a900; font-family: 'Share Tech Mono';">{{ manager.sponsor_badge }}</div>
+                    </div>
                     <div class="player-price-badge" style="background: rgba(242, 169, 0, 0.2);"><span class="icon">🏆</span> {{ manager.points }}</div>
                 </div>
             </div>
@@ -255,16 +486,36 @@
             </button>
         </div>
 
+        <div v-if="gachaFlash" class="gacha-flash-overlay" :class="'flash-' + gachaFlash.toLowerCase()">
+            <div class="gacha-flash-ring"></div>
+            <div class="gacha-flash-label">
+                <span v-if="gachaFlash === 'LEGENDARIO'">🔥 ¡SEÑAL LEGENDARIA! 🔥</span>
+                <span v-else-if="gachaFlash === 'ÉPICO'">⚡ ¡SEÑAL ÉPICA! ⚡</span>
+                <span v-else>✨ ¡SEÑAL RARA! ✨</span>
+            </div>
+        </div>
+
         <div v-if="gachaResults.length > 0" class="cyber-modal-overlay" @click.self="closeGachaModal" style="z-index: 2000; align-items: flex-start; overflow-y: auto; padding-top: 50px;">
-            <div class="cyber-modal-content gacha-reveal" style="max-width: 500px; margin-bottom: 50px;">
-                <h3 class="gacha-title" style="margin-bottom: 20px;">¡DATOS EXTRAÍDOS!</h3>
+            <div class="cyber-modal-content gacha-reveal" :class="'reveal-tier-' + gachaBestRarity" style="max-width: 500px; margin-bottom: 50px;">
+                <h3 class="gacha-title" style="margin-bottom: 16px;">
+                    <span v-if="gachaBestRarity === 'legendario'" style="color: #ffd700; text-shadow: 0 0 14px #f2a900;">👑 ¡EXTRACCIÓN LEGENDARIA!</span>
+                    <span v-else-if="gachaBestRarity === 'epico'" style="color: #ff2a9d; text-shadow: 0 0 12px #e0129a;">⚡ ¡EXTRACCIÓN ÉPICA!</span>
+                    <span v-else-if="gachaBestRarity === 'raro'" style="color: #66fcf1;">✨ ¡DATOS RAROS EXTRAÍDOS!</span>
+                    <span v-else>¡DATOS EXTRAÍDOS!</span>
+                </h3>
 
                 <div style="display: flex; flex-direction: column; gap: 15px;">
-                    <div v-for="(result, index) in gachaResults" :key="index" class="cyber-card starter-card" style="height: auto; padding: 15px;" :style="{ borderBottom: '4px solid ' + (result.detailed_stats?.rarity_color || '#c5c6c7') }">
+                    <div v-for="(result, index) in gachaResults" :key="index"
+                         class="cyber-card starter-card gacha-card-anim"
+                         :class="'pull-' + normalizeRarity(result.detailed_stats?.rarity)"
+                         style="height: auto; min-height: 0; padding: 15px;"
+                         :style="{ borderBottom: '4px solid ' + (result.detailed_stats?.rarity_color || '#c5c6c7'), animationDelay: (index * 85) + 'ms' }">
 
                         <div v-if="result.level_multiplier > 1.0" class="premium-badge">⚡ x{{ result.level_multiplier }}</div>
                         <span class="rarity-badge" :style="{ color: result.detailed_stats?.rarity_color, borderColor: result.detailed_stats?.rarity_color }">{{ result.detailed_stats?.rarity || 'COMÚN' }}</span>
-                        <span class="player-name" style="font-size: 1.2rem; margin: 10px 0;">{{ result.name }}</span>
+                        <img v-if="result.detailed_stats?.avatar_url" :src="result.detailed_stats.avatar_url" class="cromo-avatar-lg" style="margin-top: 8px;" alt="">
+                        <span class="player-name" style="font-size: 1.2rem; margin: 6px 0 2px 0;">{{ result.name }}</span>
+                        <span v-if="result.detailed_stats?.region_name" class="cromo-region" style="margin-bottom: 6px;">📍 {{ result.detailed_stats.region_name }}</span>
 
                         <div v-if="result.is_duplicate" class="duplicate-warning" style="width: 100%; padding: 5px; margin-bottom: 5px; background: rgba(242, 169, 0, 0.2); border-color: #f2a900; color: #f2a900;">
                             <p style="margin:0;">⚠️ YA LO TENÍAS (Guárdalo para fusionar)</p>
@@ -312,16 +563,27 @@
                 <button class="close-modal-btn" @click="closeModal">X</button>
 
                 <div class="modal-header">
+                    <img v-if="selectedPlayer.stats?.avatar_url" :src="selectedPlayer.stats.avatar_url" class="cromo-avatar-lg" alt="">
                     <h2 :style="{ color: selectedPlayer.stats?.rarity_color || '#fff' }">{{ selectedPlayer.name }}</h2>
 
-                    <div style="display: flex; gap: 10px; align-items: center; margin-top: 5px;">
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; margin-top: 5px;">
                         <span class="rarity-badge" :style="{ borderColor: selectedPlayer.stats?.rarity_color || '#c5c6c7', color: selectedPlayer.stats?.rarity_color || '#c5c6c7' }">
                             {{ selectedPlayer.stats?.rarity || 'DESCONOCIDO' }}
+                        </span>
+                        <span v-if="selectedPlayer.stats?.region_name" class="rarity-badge" style="border-color: #45a29e; color: #66fcf1;">
+                            📍 {{ selectedPlayer.stats.region_name }}
+                        </span>
+                        <span v-if="selectedPlayer.stats?.specialty" class="rarity-badge" style="border-color: #e0129a; color: #fff;">
+                            {{ selectedPlayer.stats.specialty }}
                         </span>
 
                         <span v-if="selectedPlayer.total_multiplier > 1.0" class="rarity-badge" style="background: #f2a900; color: #000; border-color: #f2a900; font-weight: bold;">
                             ⚡ TOTAL x{{ selectedPlayer.total_multiplier }}
                         </span>
+                    </div>
+
+                    <div v-if="selectedPlayer.stats?.signature_combo" style="margin-top: 8px; padding: 6px 12px; background: rgba(102, 252, 241, 0.08); border: 1px solid #1f2833; border-radius: 6px; font-family: 'Share Tech Mono'; font-size: 0.78rem; color: #66fcf1; text-align: center;">
+                        🌀 COMBO FIRMA: <strong style="color: #fff;">{{ selectedPlayer.stats.signature_combo }}</strong>
                     </div>
                 </div>
 
@@ -404,7 +666,7 @@
 
                 <div class="modal-footer" style="display: flex; justify-content: center; margin-top: 10px;">
                     <button v-if="selectedPlayer.context === 'market'" @click.stop="buyPlayer(selectedPlayer.id); closeModal()" class="modal-action-btn buy" style="width: 100%; padding: 12px; font-size: 1rem;">FICHAR (⟠ {{ selectedPlayer.price }})</button>
-                    <button v-if="selectedPlayer.context === 'roster'" @click.stop="sellPlayerConfirm(selectedPlayer.id, selectedPlayer.price); closeModal()" class="modal-action-btn sell" style="width: 100%; padding: 12px; font-size: 1rem;">VENDER (⟠ {{ Math.round(selectedPlayer.price * 0.8) }})</button>
+                    <button v-if="selectedPlayer.context === 'roster'" @click.stop="sellPlayerConfirm(selectedPlayer.id, selectedPlayer.sell_price); closeModal()" class="modal-action-btn sell" style="width: 100%; padding: 12px; font-size: 1rem;">VENDER (⟠ {{ selectedPlayer.sell_price }})</button>
                 </div>
             </div>
         </div>
@@ -436,12 +698,16 @@ export default {
             captainId: null,
             searchQuery: '',
             selectedRarity: 'ALL',
+            marketActivityFilter: 'ACTIVE',
             sortBy: 'price_desc',
             searchRanking: '',
             sortRankingBy: 'points_desc',
             rankingLimit: 25,
+            showScoringInfo: false,
             historyData: [],
             gachaResults: [],
+            gachaFlash: null,
+            gachaBestRarity: 'comun',
             isOpeningPack: false,
             isOpeningItem: false,
             showItemSelector: null,
@@ -449,11 +715,25 @@ export default {
             selectedBulk: [],
             dailyReward: null,
             showRewardModal: false,
+            cosmetics: { theme: 'default', card_frame: 'default', sponsor_badge: null, has_season_pass: false, has_qol_pro: false, monthly_titles_count: 0 },
+            lastRoundSummary: null,
+            weeklyDuel: null,
+            weeklyMissions: [],
+            weeklyMissionsWeek: '',
+            achievements: [],
+            shopCatalog: null,
+            selectedPayPalProduct: null,
+            presets: [],
+            maxPresetSlots: 1,
+            newPresetName: '',
+            proAnalytics: null,
         };
     },
     computed: {
         filteredMarketPlayers() {
             let result = [...this.marketPlayers];
+            if (this.marketActivityFilter === 'ACTIVE') result = result.filter(p => p.is_active_player);
+            else if (this.marketActivityFilter === 'UPCOMING') result = result.filter(p => p.has_upcoming_event);
             if (this.searchQuery.trim() !== '') result = result.filter(p => p.name.toLowerCase().includes(this.searchQuery.toLowerCase()));
             if (this.selectedRarity !== 'ALL') result = result.filter(p => p.detailed_stats?.rarity === this.selectedRarity);
             result = result.sort((a, b) => (this.sortBy === 'price_desc') ? b.price - a.price : a.price - b.price);
@@ -471,7 +751,7 @@ export default {
             return result;
         },
         bulkSellTotal() {
-            return this.banquillo.filter(p => this.selectedBulk.includes(p.id)).reduce((total, p) => total + Math.round(p.buy_price * 0.8), 0);
+            return this.banquillo.filter(p => this.selectedBulk.includes(p.id)).reduce((total, p) => total + this.getSellPrice(p), 0);
         }
     },
     created() {
@@ -506,6 +786,10 @@ export default {
             this.isBulkMode = false;
             this.selectedBulk = [];
             if (view === 'ranking') this.loadRanking();
+            if (view === 'achievements') { this.loadAchievements(); this.loadWeeklyMissions(); }
+            if (view === 'paypal_shop') this.loadShopCatalog();
+            if (view === 'roster') this.loadPresets();
+            if (view === 'history' && this.cosmetics.has_qol_pro) this.loadProAnalytics();
         },
         async checkDailyReward() {
             try {
@@ -526,6 +810,9 @@ export default {
                 this.inventoryItems = response.data.inventory_items || [];
                 this.wallet = response.data.wallet || { coins: 0, gems: 0 };
                 this.totalPoints = response.data.total_points || 0;
+                this.lastRoundSummary = response.data.last_round_summary || null;
+                this.weeklyDuel = response.data.weekly_duel || null;
+                if (response.data.cosmetics) this.cosmetics = response.data.cosmetics;
                 if (!this.captainId && this.titulares.length > 0) {
                     const cap = this.titulares.find(p => p.is_captain);
                     this.captainId = cap ? cap.id : this.titulares[0].id;
@@ -558,12 +845,16 @@ export default {
             } catch (error) { this.showToast(error.response?.data?.error || 'Error al comprar', 'error'); }
         },
 
-        sellPlayerConfirm(rosterId, buyPrice) {
-            const sellPrice = Math.round(buyPrice * 0.8);
+        getSellPrice(element) {
+            const marketVal = element?.player?.detailed_stats?.dynamic_price || element?.buy_price || 0;
+            return Math.round(marketVal * 0.8);
+        },
+
+        sellPlayerConfirm(rosterId, sellPrice) {
             this.showConfirm(`¿Vender este Blader por ${sellPrice} Créditos? Los objetos equipados volverán al inventario.`, async () => {
                 try {
-                    await axios.post('/api/sell-player', { roster_id: rosterId });
-                    this.showToast(`Blader vendido por ${sellPrice} Créditos.`, 'success');
+                    const res = await axios.post('/api/sell-player', { roster_id: rosterId });
+                    this.showToast(res.data.message || `Blader vendido por ${sellPrice} Créditos.`, 'success');
                     this.loadTeam(); this.loadMarket();
                 } catch (error) { this.showToast('Error al vender', 'error'); }
             });
@@ -591,17 +882,45 @@ export default {
         },
 
         // --- SISTEMA GACHA (JUGADORES) ---
+        normalizeRarity(r) {
+            if (!r) return 'comun';
+            return r.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        },
+        triggerEpicFlash(rarityLabel) {
+            if (!['LEGENDARIO', 'ÉPICO', 'RARO'].includes(rarityLabel)) return 0;
+            this.gachaFlash = rarityLabel;
+            if (typeof navigator !== 'undefined' && navigator.vibrate) {
+                if (rarityLabel === 'LEGENDARIO') navigator.vibrate([50, 35, 90, 35, 120]);
+                else if (rarityLabel === 'ÉPICO') navigator.vibrate([35, 25, 65]);
+                else navigator.vibrate(25);
+            }
+            const duration = rarityLabel === 'LEGENDARIO' ? 750 : (rarityLabel === 'ÉPICO' ? 580 : 380);
+            setTimeout(() => { this.gachaFlash = null; }, duration);
+            return duration;
+        },
         async openPack(type, amount) {
             const cost = (type === 'premium' ? 150 : 50) * amount;
             if (this.wallet.gems < cost) return this.showToast(`Necesitas ${cost} 💎`, 'error');
             this.isOpeningPack = true;
             try {
                 const response = await axios.post('/api/open-pack', { type: type, amount: amount });
+                const players = response.data.players || [];
+                const order = { 'COMÚN': 1, 'RARO': 2, 'ÉPICO': 3, 'LEGENDARIO': 4 };
+                let best = 'COMÚN';
+                players.forEach(p => {
+                    const r = p.detailed_stats?.rarity || 'COMÚN';
+                    if ((order[r] || 1) > (order[best] || 1)) best = r;
+                });
+                this.gachaBestRarity = this.normalizeRarity(best);
+
                 setTimeout(() => {
                     this.isOpeningPack = false;
-                    this.gachaResults = response.data.players;
-                    this.loadTeam();
-                }, 800);
+                    const flashMs = this.triggerEpicFlash(best);
+                    setTimeout(() => {
+                        this.gachaResults = players;
+                        this.loadTeam();
+                    }, flashMs > 0 ? Math.round(flashMs * 0.72) : 0);
+                }, 550);
             } catch (error) {
                 this.isOpeningPack = false;
                 this.showToast(error.response?.data?.error || 'Error al abrir', 'error');
@@ -626,11 +945,15 @@ export default {
             this.isOpeningItem = true;
             try {
                 const response = await axios.post('/api/open-item-pack', { currency: currency });
+                const item = response.data.item;
                 setTimeout(() => {
                     this.isOpeningItem = false;
-                    this.showToast(`¡Obtenido: ${response.data.item.name}!`, 'success');
+                    if (item && (item.rarity === 'ÉPICO' || item.rarity === 'RARO')) {
+                        this.triggerEpicFlash(item.rarity);
+                    }
+                    this.showToast(`¡${item.rarity}: ${item.name} (x${item.stat_multiplier})!`, 'success');
                     this.loadTeam();
-                }, 800);
+                }, 550);
             } catch (error) {
                 this.isOpeningItem = false;
                 this.showToast(error.response?.data?.error || 'Error de suministros', 'error');
@@ -684,8 +1007,9 @@ export default {
             if (context === 'roster') {
                 const realPlayerId = item.fantasy_real_player_id;
                 const currentMult = item.level_multiplier;
+                const marketVal = item.player?.detailed_stats?.dynamic_price || item.buy_price;
                 this.selectedPlayer = {
-                    id: item.id, fantasy_real_player_id: realPlayerId, name: item.player.user.name, price: item.buy_price, stats: item.player.detailed_stats,
+                    id: item.id, fantasy_real_player_id: realPlayerId, name: item.player.user.name, price: marketVal, sell_price: Math.round(marketVal * 0.8), stats: item.player.detailed_stats,
                     context: 'roster', level_multiplier: currentMult, copies_count: this.getCopiesCount(realPlayerId, currentMult),
                     equipped_items: item.equipped_items || {},
                     total_multiplier: this.getTotalMultiplier(item)
@@ -714,6 +1038,137 @@ export default {
                 } catch (error) { this.showToast(error.response?.data?.error || 'Error venta', 'error'); }
                 finally { this.isSaving = false; }
             });
+        },
+
+        // --- A.4 LOGROS ---
+        async loadAchievements() {
+            try {
+                const res = await axios.get('/api/achievements');
+                this.achievements = res.data || [];
+            } catch (e) { console.error(e); }
+        },
+        async claimAchievement(key) {
+            try {
+                const res = await axios.post('/api/achievements/claim', { achievement_key: key });
+                this.showToast(res.data.message, 'success');
+                if (res.data.wallet) this.wallet = res.data.wallet;
+                this.loadAchievements();
+            } catch (e) { this.showToast(e.response?.data?.error || 'Error al reclamar', 'error'); }
+        },
+        async loadWeeklyMissions() {
+            try {
+                const res = await axios.get('/api/weekly-missions');
+                this.weeklyMissions = res.data.missions || [];
+                this.weeklyMissionsWeek = res.data.week_key || '';
+            } catch (e) { console.error(e); }
+        },
+        async claimWeeklyMission(key) {
+            try {
+                const res = await axios.post('/api/weekly-missions/claim', { mission_key: key });
+                this.showToast(res.data.message, 'success');
+                if (res.data.wallet) this.wallet = res.data.wallet;
+                this.loadWeeklyMissions();
+            } catch (e) { this.showToast(e.response?.data?.error || 'Error al reclamar misión', 'error'); }
+        },
+
+        // --- C.1 - C.4 TIENDA PAYPAL NO-P2W Y COSMÉTICOS ---
+        async loadShopCatalog() {
+            try {
+                const res = await axios.get('/api/shop-catalog');
+                this.shopCatalog = res.data;
+                if (res.data?.active) this.cosmetics = { ...this.cosmetics, ...res.data.active };
+            } catch (e) { console.error(e); }
+        },
+        async equipCosmetic(type, key) {
+            try {
+                const res = await axios.post('/api/cosmetics/equip', { cosmetic_type: type, cosmetic_key: key || null });
+                this.showToast(res.data.message, 'success');
+                this.loadTeam();
+                this.loadShopCatalog();
+            } catch (e) { this.showToast(e.response?.data?.error || 'Error cosmético', 'error'); }
+        },
+        loadPayPalSdk(clientId, currency) {
+            return new Promise((resolve, reject) => {
+                if (window.paypal) return resolve(window.paypal);
+                const script = document.createElement('script');
+                script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=${encodeURIComponent(currency || 'EUR')}`;
+                script.onload = () => resolve(window.paypal);
+                script.onerror = () => reject(new Error('No se pudo cargar PayPal SDK'));
+                document.head.appendChild(script);
+            });
+        },
+        async openPayPalCheckout(product) {
+            this.selectedPayPalProduct = product;
+            if (!this.shopCatalog?.paypal?.configured) return;
+            try {
+                const paypal = await this.loadPayPalSdk(this.shopCatalog.paypal.client_id, this.shopCatalog.paypal.currency);
+                this.$nextTick(() => {
+                    const container = document.getElementById('fantasy-paypal-buttons');
+                    if (!container) return;
+                    container.innerHTML = '';
+                    paypal.Buttons({
+                        createOrder: async () => {
+                            const res = await axios.post('/api/shop/paypal/order', { product_key: product.key });
+                            return res.data.order_id;
+                        },
+                        onApprove: async (data) => {
+                            try {
+                                const res = await axios.post('/api/shop/paypal/capture', { order_id: data.orderID });
+                                this.showToast(res.data.message, 'success');
+                                this.closePayPalCheckout();
+                                await this.loadTeam();
+                                await this.loadShopCatalog();
+                            } catch (err) {
+                                this.showToast(err.response?.data?.error || 'Error capturando pago', 'error');
+                            }
+                        },
+                        onError: () => {
+                            this.showToast('Error procesando el pago en PayPal.', 'error');
+                        }
+                    }).render('#fantasy-paypal-buttons');
+                });
+            } catch (e) {
+                this.showToast('No se pudo iniciar PayPal.', 'error');
+            }
+        },
+        closePayPalCheckout() { this.selectedPayPalProduct = null; },
+
+        // --- C.3 QOL PRESETS Y ANALÍTICA PRO ---
+        async loadPresets() {
+            try {
+                const res = await axios.get('/api/presets');
+                this.presets = res.data.presets || [];
+                this.maxPresetSlots = res.data.max_slots || 1;
+            } catch (e) { console.error(e); }
+        },
+        async savePreset() {
+            if (!this.newPresetName.trim()) return this.showToast('Escribe un nombre para el preset.', 'error');
+            try {
+                const res = await axios.post('/api/presets', { name: this.newPresetName.trim() });
+                this.showToast(res.data.message, 'success');
+                this.newPresetName = '';
+                this.loadPresets();
+            } catch (e) { this.showToast(e.response?.data?.error || 'Error guardando preset', 'error'); }
+        },
+        async applyPreset(id) {
+            try {
+                const res = await axios.post(`/api/presets/${id}/apply`);
+                this.showToast(res.data.message, 'success');
+                await this.loadTeam();
+            } catch (e) { this.showToast(e.response?.data?.error || 'Error aplicando preset', 'error'); }
+        },
+        async deletePreset(id) {
+            try {
+                await axios.delete(`/api/presets/${id}`);
+                this.showToast('Preset eliminado.', 'info');
+                this.loadPresets();
+            } catch (e) { this.showToast('Error eliminando preset', 'error'); }
+        },
+        async loadProAnalytics() {
+            try {
+                const res = await axios.get('/api/analytics-pro');
+                this.proAnalytics = res.data;
+            } catch (e) { console.error(e); }
         }
     }
 }
@@ -744,8 +1199,8 @@ export default {
 .stat-box.points { border-left-color: #00ffcc; }
 .stat-label { font-size: 0.7rem; color: #45a29e; font-family: 'Share Tech Mono'; display: block; }
 .stat-value { font-size: 1.1rem; font-weight: 700; color: #fff; }
-.drag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; min-height: 150px; }
-.cyber-card { height: 140px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 10px 5px; border-radius: 8px; position: relative; overflow: hidden; background: #12141a; border: 1px solid #333; cursor: pointer; transition: 0.2s; }
+.drag-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; min-height: 185px; }
+.cyber-card { min-height: 195px; height: auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 4px; padding: 10px 6px; border-radius: 8px; position: relative; overflow: hidden; background: #12141a; border: 1px solid #333; cursor: pointer; transition: 0.2s; box-sizing: border-box; }
 .disabled-card { opacity: 0.5; filter: grayscale(100%); pointer-events: none; }
 .is-cap-card { border-top: 3px solid #f2a900 !important; box-shadow: 0 0 10px rgba(242, 169, 0, 0.3); }
 
@@ -753,7 +1208,7 @@ export default {
 .premium-badge { position: absolute; top: 0; right: 0; background: #f2a900; color: #000; font-size: 0.6rem; font-weight: bold; padding: 3px 5px; border-bottom-left-radius: 8px; font-family: 'Share Tech Mono', monospace; z-index: 10; }
 .captain-btn { background: rgba(0,0,0,0.5); border: 1px solid #f2a900; color: #f2a900; font-size: 0.6rem; padding: 2px 4px; border-radius: 4px; z-index: 5; font-family: 'Share Tech Mono'; cursor: pointer; }
 .captain-btn.active { background: #f2a900; color: #000; font-weight: bold; }
-.player-name { font-size: 0.8rem; color: #fff; font-weight: 700; text-align: center; z-index: 2; width: 100%; padding: 0 5px; margin-top: 5px; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-name { font-size: 0.85rem; color: #fff; font-weight: 700; text-align: center; z-index: 2; width: 100%; padding: 0 4px; margin-top: 2px; box-sizing: border-box; line-height: 1.15; white-space: normal; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .player-price-badge { background: rgba(0,0,0,0.6); color: #f2a900; padding: 2px 6px; border-radius: 4px; font-family: 'Share Tech Mono'; font-size: 0.75rem; }
 .cyber-zone { background: #12141a; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #1f2833; }
 .zone-starters { border-top: 3px solid #66fcf1; }
@@ -839,4 +1294,115 @@ export default {
 .h-badge { padding: 2px 6px; border-radius: 4px; font-family: 'Share Tech Mono', monospace; font-size: 0.7rem; font-weight: bold; }
 .h-badge.cap { background: #f2a900; color: #000; }
 .h-badge.prem { background: #66fcf1; color: #000; }
+
+/* C.1 TEMAS DEL TERMINAL (REDISEÑO COMPLETO DE IDENTIDAD VISUAL) */
+.theme-reactor {
+    background: linear-gradient(180deg, #2b0612 0%, #120409 45%, #070204 100%) !important;
+    background-image: radial-gradient(circle at 50% 0%, rgba(255, 23, 68, 0.35), transparent 55%), repeating-linear-gradient(0deg, rgba(255, 0, 85, 0.04) 0px, rgba(255, 0, 85, 0.04) 1px, transparent 1px, transparent 4px) !important;
+}
+.theme-reactor .cyber-header { border-bottom: 2px solid #ff1744; box-shadow: 0 8px 20px -12px rgba(255, 23, 68, 0.7); }
+.theme-reactor .neon-text { color: #ff2a5f !important; text-shadow: 0 0 14px rgba(255, 42, 95, 0.85) !important; }
+.theme-reactor .cyber-zone { background: linear-gradient(160deg, #1d0810 0%, #100509 100%) !important; border: 1px solid rgba(255, 23, 68, 0.45) !important; box-shadow: 0 0 18px rgba(255, 0, 68, 0.14); }
+.theme-reactor .stat-box { background: #1a070e !important; border-color: rgba(255, 23, 68, 0.35) !important; }
+.theme-reactor .cyber-btn-save, .theme-reactor .buy-btn { background: linear-gradient(90deg, #ff0055, #ff6a00) !important; color: #fff !important; box-shadow: 0 4px 15px rgba(255, 0, 85, 0.45); }
+.theme-reactor .bottom-nav { background: #14040a !important; border-top: 2px solid #ff1744 !important; }
+.theme-reactor .bottom-nav button.active, .theme-reactor .nav-center-btn.active { color: #ff2a5f !important; border-color: #ff2a5f !important; box-shadow: 0 0 18px rgba(255, 42, 95, 0.55) !important; }
+
+.theme-obsidian_gold {
+    background: linear-gradient(180deg, #211803 0%, #0e0b04 50%, #050402 100%) !important;
+    background-image: radial-gradient(circle at 50% 0%, rgba(255, 215, 0, 0.28), transparent 55%), linear-gradient(135deg, rgba(242, 169, 0, 0.05) 25%, transparent 25%) !important;
+}
+.theme-obsidian_gold .cyber-header { border-bottom: 2px solid #f2a900; box-shadow: 0 8px 22px -10px rgba(242, 169, 0, 0.6); }
+.theme-obsidian_gold .neon-text { color: #ffd700 !important; text-shadow: 0 0 16px rgba(255, 215, 0, 0.85) !important; }
+.theme-obsidian_gold .cyber-zone { background: linear-gradient(160deg, #1b1507 0%, #0d0a04 100%) !important; border: 1px solid rgba(242, 169, 0, 0.5) !important; box-shadow: 0 0 20px rgba(242, 169, 0, 0.14); }
+.theme-obsidian_gold .stat-box { background: #171206 !important; border-color: rgba(242, 169, 0, 0.4) !important; }
+.theme-obsidian_gold .cyber-btn-save, .theme-obsidian_gold .buy-btn { background: linear-gradient(90deg, #d48c00, #ffd700) !important; color: #000 !important; box-shadow: 0 4px 16px rgba(255, 215, 0, 0.4); }
+.theme-obsidian_gold .bottom-nav { background: #100c03 !important; border-top: 2px solid #f2a900 !important; }
+.theme-obsidian_gold .bottom-nav button.active, .theme-obsidian_gold .nav-center-btn.active { color: #ffd700 !important; border-color: #ffd700 !important; box-shadow: 0 0 20px rgba(255, 215, 0, 0.55) !important; }
+
+.theme-cyber_matrix {
+    background: #020c07 !important;
+    background-image: radial-gradient(circle at 50% 0%, rgba(0, 255, 136, 0.25), transparent 55%), repeating-linear-gradient(0deg, rgba(0, 255, 136, 0.05) 0px, rgba(0, 255, 136, 0.05) 1px, transparent 1px, transparent 3px) !important;
+}
+.theme-cyber_matrix .cyber-header { border-bottom: 2px solid #00ff88; box-shadow: 0 8px 20px -10px rgba(0, 255, 136, 0.65); }
+.theme-cyber_matrix .neon-text { color: #00ff88 !important; text-shadow: 0 0 14px rgba(0, 255, 136, 0.9) !important; }
+.theme-cyber_matrix .cyber-zone { background: #04160d !important; border: 1px solid rgba(0, 255, 136, 0.45) !important; box-shadow: inset 0 0 18px rgba(0, 255, 136, 0.07); }
+.theme-cyber_matrix .stat-box { background: #03130b !important; border-color: rgba(0, 255, 136, 0.35) !important; }
+.theme-cyber_matrix .cyber-btn-save, .theme-cyber_matrix .buy-btn { background: linear-gradient(90deg, #00c853, #00ff88) !important; color: #021208 !important; box-shadow: 0 4px 15px rgba(0, 255, 136, 0.45); }
+.theme-cyber_matrix .bottom-nav { background: #031109 !important; border-top: 2px solid #00ff88 !important; }
+.theme-cyber_matrix .bottom-nav button.active, .theme-cyber_matrix .nav-center-btn.active { color: #00ff88 !important; border-color: #00ff88 !important; box-shadow: 0 0 18px rgba(0, 255, 136, 0.6) !important; }
+
+.theme-valkyrie_blue {
+    background: linear-gradient(180deg, #071e42 0%, #050f24 50%, #030712 100%) !important;
+    background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.34), transparent 55%), radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.18), transparent 45%) !important;
+}
+.theme-valkyrie_blue .cyber-header { border-bottom: 2px solid #38bdf8; box-shadow: 0 8px 20px -10px rgba(56, 189, 248, 0.65); }
+.theme-valkyrie_blue .neon-text { color: #38bdf8 !important; text-shadow: 0 0 14px rgba(56, 189, 248, 0.9) !important; }
+.theme-valkyrie_blue .cyber-zone { background: linear-gradient(160deg, #0a1c3a 0%, #061024 100%) !important; border: 1px solid rgba(56, 189, 248, 0.5) !important; box-shadow: 0 0 18px rgba(56, 189, 248, 0.15); }
+.theme-valkyrie_blue .stat-box { background: #081730 !important; border-color: rgba(56, 189, 248, 0.4) !important; }
+.theme-valkyrie_blue .cyber-btn-save, .theme-valkyrie_blue .buy-btn { background: linear-gradient(90deg, #00d2ff, #3a7bd5) !important; color: #fff !important; box-shadow: 0 4px 16px rgba(0, 210, 255, 0.45); }
+.theme-valkyrie_blue .bottom-nav { background: #050f24 !important; border-top: 2px solid #38bdf8 !important; }
+.theme-valkyrie_blue .bottom-nav button.active, .theme-valkyrie_blue .nav-center-btn.active { color: #38bdf8 !important; border-color: #38bdf8 !important; box-shadow: 0 0 20px rgba(56, 189, 248, 0.6) !important; }
+
+/* C.1 MARCOS HOLOGRÁFICOS ANIMADOS DE CARTAS */
+.frame-neon_crimson {
+    border: 2px solid #ff1744 !important;
+    background: linear-gradient(160deg, #290814 0%, #12040a 100%) !important;
+    box-shadow: 0 0 18px rgba(255, 23, 68, 0.7), inset 0 0 14px rgba(255, 0, 85, 0.35) !important;
+    animation: crimsonPulse 2.4s infinite ease-in-out;
+}
+@keyframes crimsonPulse { 0%, 100% { box-shadow: 0 0 14px rgba(255, 23, 68, 0.6), inset 0 0 10px rgba(255, 0, 85, 0.25); } 50% { box-shadow: 0 0 24px rgba(255, 23, 68, 0.95), inset 0 0 18px rgba(255, 0, 85, 0.45); } }
+
+.frame-gold_national {
+    border: 2px solid #ffd700 !important;
+    background: linear-gradient(155deg, #2b2006 0%, #120d03 100%) !important;
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.7), inset 0 0 14px rgba(242, 169, 0, 0.3) !important;
+}
+.frame-gold_national::after, .frame-chrome_prism::after {
+    content: ""; position: absolute; top: -50%; left: -75%; width: 50%; height: 200%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+    transform: rotate(25deg); animation: holoSweep 3.2s infinite ease-in-out; pointer-events: none;
+}
+@keyframes holoSweep { 0% { left: -75%; } 45%, 100% { left: 140%; } }
+
+.frame-cyber_glitch {
+    border: 2px solid #00ffcc !important;
+    background: linear-gradient(155deg, #062121 0%, #1c051a 100%) !important;
+    box-shadow: -3px 0 12px rgba(0, 255, 204, 0.65), 3px 0 12px rgba(224, 18, 154, 0.65) !important;
+    animation: glitchGlow 2s infinite alternate;
+}
+@keyframes glitchGlow { 0% { box-shadow: -3px 0 12px rgba(0, 255, 204, 0.7), 3px 0 12px rgba(224, 18, 154, 0.6); } 100% { box-shadow: 3px 0 14px rgba(0, 255, 204, 0.85), -3px 0 14px rgba(224, 18, 154, 0.85); } }
+
+.frame-chrome_prism {
+    border: 2px solid #e2e8f0 !important;
+    background: linear-gradient(145deg, #1b2838 0%, #1e1330 50%, #0e242b 100%) !important;
+    box-shadow: 0 0 20px rgba(102, 252, 241, 0.7), 0 0 10px rgba(224, 18, 154, 0.5) !important;
+    animation: prismShift 5s infinite linear;
+}
+@keyframes prismShift { 0% { filter: hue-rotate(0deg); } 100% { filter: hue-rotate(360deg); } }
+
+/* APERTURA ÉPICA DE CAJAS (FLUIDA CON FLASH + FLIP 3D) */
+.gacha-flash-overlay { position: fixed; inset: 0; z-index: 4500; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; animation: flashFade 0.75s ease-out forwards; }
+.flash-legendario { background: radial-gradient(circle, rgba(255, 215, 0, 0.85) 0%, rgba(242, 169, 0, 0.35) 45%, rgba(0,0,0,0.85) 100%); }
+.flash-épico { background: radial-gradient(circle, rgba(224, 18, 154, 0.82) 0%, rgba(168, 85, 247, 0.35) 45%, rgba(0,0,0,0.85) 100%); }
+.flash-raro { background: radial-gradient(circle, rgba(102, 252, 241, 0.65) 0%, rgba(0,0,0,0.75) 100%); }
+.gacha-flash-ring { width: 120px; height: 120px; border-radius: 50%; border: 4px solid #fff; animation: shockwave 0.65s ease-out forwards; position: absolute; }
+.gacha-flash-label { font-family: 'Share Tech Mono', monospace; font-size: 1.4rem; font-weight: bold; color: #fff; text-shadow: 0 0 20px #000; letter-spacing: 2px; z-index: 2; animation: popIn 0.25s ease-out; }
+@keyframes shockwave { 0% { transform: scale(0.4); opacity: 1; } 100% { transform: scale(4.2); opacity: 0; } }
+@keyframes flashFade { 0% { opacity: 0; } 20% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+
+.reveal-tier-legendario { border-top: 4px solid #ffd700 !important; box-shadow: 0 0 40px rgba(255, 215, 0, 0.45); }
+.reveal-tier-epico { border-top: 4px solid #e0129a !important; box-shadow: 0 0 32px rgba(224, 18, 154, 0.4); }
+.reveal-tier-raro { border-top: 4px solid #66fcf1 !important; box-shadow: 0 0 24px rgba(102, 252, 241, 0.3); }
+
+.gacha-card-anim { opacity: 0; animation: cardFlipReveal 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.15) forwards; }
+@keyframes cardFlipReveal { 0% { opacity: 0; transform: perspective(700px) rotateY(70deg) scale(0.85); } 100% { opacity: 1; transform: perspective(700px) rotateY(0deg) scale(1); } }
+.pull-legendario { border: 2px solid #ffd700 !important; background: linear-gradient(155deg, #2d2105 0%, #120d03 100%) !important; box-shadow: 0 0 24px rgba(255, 215, 0, 0.55) !important; }
+.pull-epico { border: 2px solid #e0129a !important; background: linear-gradient(155deg, #29071d 0%, #120512 100%) !important; box-shadow: 0 0 20px rgba(224, 18, 154, 0.45) !important; }
+.pull-raro { border: 1px solid #66fcf1 !important; box-shadow: 0 0 12px rgba(102, 252, 241, 0.25) !important; }
+
+/* 2.1 CROMO REAL: AVATAR Y REGIÓN */
+.cromo-avatar { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid #45a29e; margin: 2px auto 4px auto; display: block; }
+.cromo-avatar-lg { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; border: 2px solid #66fcf1; box-shadow: 0 0 12px rgba(102, 252, 241, 0.4); }
+.cromo-region { font-size: 0.62rem; color: #45a29e; font-family: 'Share Tech Mono', monospace; text-transform: uppercase; letter-spacing: 0.5px; }
 </style>

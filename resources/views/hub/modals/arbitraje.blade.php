@@ -56,6 +56,25 @@
                     <input type="number" id="swiss_groups_count" min="1" max="16" value="1" oninput="syncSwissGroupsPresetUI()" class="w-16 bg-gray-950 border border-gray-700 text-white text-center font-mono font-black text-xs rounded-lg py-1.5 outline-none focus:border-cyan-400" title="Número personalizado de grupos">
                 </div>
                 <div id="swissRecommendedRoundsHint" class="text-[10px] font-mono text-cyan-300/90 mt-2 text-center hidden"></div>
+
+                <div class="mt-2.5 pt-2.5 border-t border-gray-800">
+                    <div class="flex items-center justify-between gap-2 mb-1.5">
+                        <label for="swiss_topcut_select" class="text-[10px] text-amber-400 font-mono font-bold uppercase tracking-wider">
+                            <i class="fas fa-trophy mr-1"></i> TOP CUT AL FINALIZAR SUIZO
+                        </label>
+                        <span class="text-[9px] text-gray-400 font-mono">Fijado desde Ronda 1</span>
+                    </div>
+                    <select id="swiss_topcut_select" class="w-full bg-gray-950 border border-gray-700 text-white text-xs font-mono font-bold rounded-lg px-2.5 py-2 outline-none focus:border-amber-400">
+                        <option value="none">Sin Top Cut (solo Suizo)</option>
+                        <option value="4">Top 4</option>
+                        <option value="6">Top 6</option>
+                        <option value="8" selected>Top 8</option>
+                        <option value="10">Top 10</option>
+                        <option value="12">Top 12</option>
+                        <option value="16">Top 16</option>
+                        <option value="32">Top 32</option>
+                    </select>
+                </div>
             </div>
             <button onclick="generarSiguienteRonda()" id="btnGenerarRonda" class="w-full bg-green-700 hover:bg-green-600 active:bg-green-800 text-white font-black py-3.5 rounded-xl text-sm tracking-widest uppercase shadow-[0_0_15px_rgba(22,163,74,0.4)] border border-green-500 transition-all">
                 <i class="fas fa-cogs mr-2"></i> GENERAR RONDA 1

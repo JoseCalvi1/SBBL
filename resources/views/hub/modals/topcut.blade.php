@@ -7,6 +7,18 @@
 
         <div id="topCutTieWarningBox" class="hidden bg-amber-950/60 border border-amber-500/70 text-amber-200 rounded-xl p-2.5 mb-3 text-[10px] font-mono text-left leading-relaxed"></div>
 
+        <div id="topCutLockedSection" class="hidden mb-3">
+            <div class="bg-cyan-950/50 border border-cyan-500/70 rounded-xl p-3 mb-3">
+                <div class="text-[10px] font-mono font-bold text-cyan-300 uppercase tracking-wider mb-1">
+                    <i class="fas fa-lock mr-1"></i> TOP CUT FIJADO AL INICIAR EL SUIZO
+                </div>
+                <div id="topCutLockedLabel" class="text-white font-black text-xl font-mono">TOP 8</div>
+            </div>
+            <button type="button" id="btnRunLockedTopCut" onclick="ejecutarTopCutFijado()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-gray-950 font-black py-3 rounded-xl text-xs uppercase tracking-wider">
+                <i class="fas fa-trophy mr-1"></i> GENERAR TOP CUT FIJADO
+            </button>
+        </div>
+
         <div id="topCutSingleGroupSection">
             <div class="grid grid-cols-4 gap-2 mb-4">
                 <button onclick="ejecutarTopCut(4)" id="btn_top_4" class="bg-gray-900 border border-gray-700 text-white font-bold py-2.5 rounded-lg text-xs hover:bg-cyan-900 hover:border-cyan-500 transition-colors">TOP 4</button>

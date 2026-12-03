@@ -647,7 +647,7 @@
                 @endif
             </div>
 
-            @if(!Auth::check() || Auth::user()->hasRole('admin'))
+            @if(!Auth::check() || !Auth::user()->hasSubscriptionAtLeast('bronce'))
                 <div class="subscription-button" id="subscriptionButton" onclick="window.location.href='{{ route('planes.index') }}'">
                     <div>
                         <i class="fas fa-bolt me-2"></i>

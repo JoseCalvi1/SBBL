@@ -744,8 +744,27 @@ class ProfileController extends Controller
         $array_imagen = [];
         if ($request->hasFile('imagen')) {
             if ($tierRank >= 3 || $isAdmin) {
-                $ruta_imagen = $request->file('imagen')->store('upload-profiles/custom', 'public');
-                $array_imagen = ['imagen' => $ruta_imagen];
+                $file = $request->file('imagen');
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $baseUploadDir = \Illuminate\Support\Facades\File::exists('/home/sbbleso/www/storage/upload-profiles')
+                    ? '/home/sbbleso/www/storage/upload-profiles'
+                    : public_path('storage/upload-profiles');
+                $customDir = $baseUploadDir . '/custom';
+                \Illuminate\Support\Facades\File::ensureDirectoryExists($customDir);
+
+                $filename = 'custom_' . $profile->user_id . '_' . time() . '.' . $ext;
+                $file->move($customDir, $filename);
+
+                // Eliminar avatar custom anterior si existía
+                if ($profile->imagen && str_starts_with($profile->imagen, 'upload-profiles/custom/')) {
+                    $oldName = basename($profile->imagen);
+                    $oldPath = $customDir . '/' . $oldName;
+                    if (\Illuminate\Support\Facades\File::exists($oldPath)) {
+                        @\Illuminate\Support\Facades\File::delete($oldPath);
+                    }
+                }
+
+                $array_imagen = ['imagen' => 'upload-profiles/custom/' . $filename];
             } else {
                 return back()->withInput()->withErrors([
                     'imagen' => 'Subir tu propio avatar personalizado requiere suscripción Aura Oro.',

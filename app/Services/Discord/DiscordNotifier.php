@@ -394,6 +394,68 @@ class DiscordNotifier
     }
 
     /**
+     * Anuncia el Top 3 semanal del Fantasy SBBL en Discord (solo en producción).
+     */
+    public function sendFantasyWeeklyPodium(string $periodKey, array $podium): void
+    {
+        if (config('app.env') !== 'production' || empty($podium)) {
+            return;
+        }
+
+        $webhookUrl = config('services.discord.webhook_url');
+        if (!$webhookUrl) {
+            return;
+        }
+
+        $medals = [1 => '🥇', 2 => '🥈', 3 => '🥉'];
+        $lines = [];
+        foreach ($podium as $row) {
+            $pos = (int) $row['position'];
+            $medal = $medals[$pos] ?? "#{$pos}";
+            $lines[] = "{$medal} **{$row['name']}** — **{$row['points']} pts** (+{$row['gems']} 💎)";
+        }
+
+        $this->dispatchWebhook($webhookUrl, [
+            'content' => "🏆 **PODIO SEMANAL FANTASY SBBL ({$periodKey})**",
+            'embeds'  => [
+                [
+                    'title'       => 'Top 3 Mánagers de la Semana',
+                    'description' => implode("\n", $lines) . "\n\n🔗 Gestiona tu equipo en https://fantasy.sbbl.es",
+                    'color'       => 15902976,
+                ],
+            ],
+        ], 'podio semanal Fantasy a Discord');
+    }
+
+    /**
+     * Anuncia al Mánager del Mes del Fantasy SBBL en Discord (solo en producción).
+     */
+    public function sendFantasyMonthlyWinner(string $periodKey, string $winnerName, int $points, int $gems, bool $auraGranted): void
+    {
+        if (config('app.env') !== 'production') {
+            return;
+        }
+
+        $webhookUrl = config('services.discord.webhook_url');
+        if (!$webhookUrl) {
+            return;
+        }
+
+        $extra = $auraGranted ? ' + **1 Mes de Suscripción Aura** ✨' : '';
+
+        $this->dispatchWebhook($webhookUrl, [
+            'content' => "👑 **MÁNAGER DEL MES FANTASY SBBL ({$periodKey})**",
+            'embeds'  => [
+                [
+                    'title'       => "🏆 {$winnerName} se corona Mánager del Mes",
+                    'description' => "Ha liderado el mes con **{$points} puntos Fantasy**.\nPremio entregado: **+{$gems} 💎** + Insignia exclusiva{$extra}.\n\n🔗 https://fantasy.sbbl.es",
+                    'color'       => 6749425,
+                ],
+            ],
+        ], 'ganador mensual Fantasy a Discord');
+    }
+
+    /**
      * Despacha el envío HTTP POST tras enviar la respuesta al cliente (sin bloquear la petición HTTP).
      */
     private function dispatchWebhook(string $webhookUrl, array $payload, string $context): void

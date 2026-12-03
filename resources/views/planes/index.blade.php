@@ -527,7 +527,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         paypal.Buttons({
             style: { shape: 'rect', color: 'gold', layout: 'vertical', label: 'subscribe', height: 42 },
-            createSubscription: (data, actions) => actions.subscription.create({ plan_id: planId }),
+            createSubscription: (data, actions) => actions.subscription.create({
+                plan_id: planId,
+                custom_id: String({{ Auth::id() }})
+            }),
             onApprove: (data) => {
                 messageDiv.innerHTML = '<div class="alert alert-info border border-info bg-black text-white font-Oswald fs-4 text-center"><i class="fas fa-spinner fa-spin me-2"></i> VERIFICANDO Y ACTIVANDO TU AURA...</div>';
                 window.scrollTo({ top: 0, behavior: 'smooth' });

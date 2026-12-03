@@ -409,12 +409,12 @@ class EventController extends Controller
         return DB::transaction(function () use ($request, $id, $mode) {
             $evento = Event::where('id', $id)->lockForUpdate()->firstOrFail();
 
-            if ($evento->status === 'CLOSE') {
+            if ($evento->status === 'CLOSED') {
                 return redirect()->back()->with('error', 'Este evento ya ha sido cerrado y sus puntuaciones ya fueron procesadas.');
             }
 
             if (!in_array($evento->beys, ['ranking', 'rankingplus'])) {
-                $this->actualizarStatus($id, 'CLOSE');
+                $this->actualizarStatus($id, 'CLOSED');
                 return redirect()->back()->with('success', 'Evento cerrado sin puntuaciones');
             }
 
@@ -467,6 +467,8 @@ class EventController extends Controller
             ];
             $eventMode = 'points_x3';
 
+            $fantasyService = app(\App\Services\Fantasy\FantasyService::class);
+
             foreach ($participantes as $p) {
                 $puesto = strtolower($p->puesto);
                 $index = $puestoMap[$puesto] ?? null;
@@ -480,52 +482,12 @@ class EventController extends Controller
                 ]);
 
                 // REPARTO DE PREMIOS DEL FANTASY
-                $fluctuacion = ($puntos > 0) ? ($puntos * 20) : -30;
-
-                \DB::table('fantasy_real_players')
-                    ->where('user_id', $p->user_id)
-                    ->update([
-                        'current_price' => \DB::raw('GREATEST(50, current_price + ' . $fluctuacion . ')'),
-                        'updated_at' => now()
-                    ]);
-
-                $managersQueLoTenian = DB::table('fantasy_event_lineups')
-                    ->where('event_id', $id)
-                    ->where('fantasy_real_player_id', $p->user_id)
-                    ->get();
-
-                foreach ($managersQueLoTenian as $lineup) {
-                    $manager = \App\Models\FantasyManager::find($lineup->fantasy_manager_id);
-
-                    if ($manager) {
-                        $puntosBase = $lineup->is_captain ? ($puntos * 2) : $puntos;
-                        $multiplicadorNivel = $lineup->level_multiplier ?? 1.0;
-
-                        $objetosEquipados = \DB::table('fantasy_items')
-                            ->where('fantasy_manager_id', $manager->id)
-                            ->where('fantasy_roster_id', $lineup->id)
-                            ->get();
-
-                        $multiplicadorObjetos = 1.0;
-                        foreach ($objetosEquipados as $obj) {
-                            $multiplicadorObjetos += ($obj->stat_multiplier - 1.0);
-                        }
-
-                        $multiplicadorTotal = $multiplicadorNivel + ($multiplicadorObjetos - 1.0);
-                        $puntosFinales = round($puntosBase * $multiplicadorTotal);
-
-                        DB::table('points_log')->insert([
-                            'user_id' => $manager->user_id, 'event_id' => $id, 'modo' => 'fantasy_reward',
-                            'puntos' => $puntosFinales, 'puesto' => 'manager', 'created_at' => now(), 'updated_at' => now()
-                        ]);
-
-                        $recompensaMonedas = $puntosFinales * 20;
-                        $manager->increment('coins_balance', $recompensaMonedas);
-                    }
-                }
+                $fantasyService->processParticipantReward((int) $id, (int) $p->user_id, (int) $puntos);
             }
 
-            $this->actualizarStatus($id, 'CLOSE');
+            $fantasyService->forgetMarketMetricsCache();
+
+            $this->actualizarStatus($id, 'CLOSED');
             return redirect()->back()->with('success', 'Puntuaciones actualizadas correctamente');
         });
     }
@@ -798,32 +760,7 @@ class EventController extends Controller
 
     private function tomarFotoLineups($eventId)
     {
-        \DB::table('fantasy_event_lineups')->where('event_id', $eventId)->delete();
-
-        $lineupsActuales = \App\Models\FantasyRoster::where('status', 'starter')->get();
-
-        // CHIVATO 2: Ver cuántos titulares ha encontrado en la base de datos
-        \Log::info("Tomando foto: Se han encontrado " . $lineupsActuales->count() . " titulares en total.");
-
-        $dataToInsert = [];
-        foreach ($lineupsActuales as $roster) {
-            $dataToInsert[] = [
-                'event_id' => $eventId,
-                'fantasy_manager_id' => $roster->fantasy_manager_id,
-                'fantasy_real_player_id' => $roster->fantasy_real_player_id,
-                'is_captain' => $roster->is_captain,
-                'level_multiplier' => $roster->level_multiplier ?? 1.0,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ];
-        }
-
-        if (!empty($dataToInsert)) {
-            \DB::table('fantasy_event_lineups')->insert($dataToInsert);
-            \Log::info("¡Foto guardada con éxito en la BD!");
-        } else {
-            \Log::info("ATENCIÓN: No se guardó nada porque el array de titulares estaba vacío (Nadie ha guardado una alineación aún).");
-        }
+        app(\App\Services\Fantasy\FantasyService::class)->snapshotLineups((int) $eventId);
     }
 
     public function estadoTorneo(Request $request, $id, $estado)

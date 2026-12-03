@@ -264,7 +264,7 @@
                         @endif
 
                         {{-- Botón Apuntarse / Salir de Arbitrar (Exclusivo Admin y Juez) --}}
-                        @if($isUserAdminOrJudgeRole && !in_array($event->status, ['CLOSE', 'COMPLETED', 'INVALID']))
+                        @if($isUserAdminOrJudgeRole && !in_array($event->status, ['CLOSED', 'COMPLETED', 'INVALID']))
                             <button type="button" onclick="toggleJuezWeb({{ $event->id }})" id="btnToggleJuezWeb"
                                 class="btn w-100 fw-bold font-Oswald fs-5 border-2 border-dark {{ $isUserAssignedJudge ? 'btn-danger text-white' : 'btn-warning text-dark' }}">
                                 @if($isUserAssignedJudge)
@@ -282,7 +282,7 @@
                             );
                         @endphp
 
-                        @if($canManageHelpersWeb && !in_array($event->status, ['CLOSE', 'COMPLETED', 'INVALID']))
+                        @if($canManageHelpersWeb && !in_array($event->status, ['CLOSED', 'COMPLETED', 'INVALID']))
                             <div class="mt-3 pt-3 border-top border-secondary">
                                 <label class="text-info small fw-bold text-uppercase mb-1 d-block">
                                     <i class="fas fa-hands-helping me-1"></i> Añadir Ayudante a este Torneo:
@@ -405,7 +405,7 @@
             @endif
 
             {{-- REVISIONES Y JUECES --}}
-            @if (1 == 2 && in_array($event->beys, ['ranking', 'rankingplus']) && (in_array($event->status, ['INVALID', 'CLOSE']) || (Auth::check() && Auth::user()->hasRole('admin'))))
+            @if (1 == 2 && in_array($event->beys, ['ranking', 'rankingplus']) && (in_array($event->status, ['INVALID', 'CLOSED']) || (Auth::check() && Auth::user()->hasRole('admin'))))
                 <div class="mb-4">
                     <button class="btn-shonen btn-shonen-warning w-100 text-center" type="button"
                             data-bs-toggle="collapse" data-bs-target="#reviewCollapse{{ $event->id }}"
@@ -500,13 +500,13 @@
                                     @endif
                                 @endif
 
-                                @if (!in_array($event->status, ["CLOSE", "INVALID"]) && $canManageTournament)
+                                @if (!in_array($event->status, ["CLOSED", "INVALID"]) && $canManageTournament)
                                     <a href="{{ route('events.edit', ['event' => $event->id]) }}" class="btn btn-light fw-bold border-2 border-dark py-2">
                                         <i class="fas fa-edit me-1"></i> EDITAR
                                     </a>
                                 @endif
 
-                                @if ($isUserInscribed && !in_array($event->status, ["INVALID", "LIVE", "CLOSE", "COMPLETED"]))
+                                @if ($isUserInscribed && !in_array($event->status, ["INVALID", "LIVE", "CLOSED", "COMPLETED"]))
                                     <button type="button" class="btn-shonen btn-shonen-info text-center py-2 px-4 shadow-sm" data-bs-toggle="modal" data-bs-target="#formModal">
                                         <span><i class="fas fa-layer-group me-1"></i> MI DECK</span>
                                     </button>
@@ -708,7 +708,7 @@
                         @endif
                     </div>
 
-                    @if ($canManageTournament && !in_array($event->status, ['CLOSE', 'INVALID']))
+                    @if ($canManageTournament && !in_array($event->status, ['CLOSED', 'INVALID']))
                         <div class="mb-4 bg-black p-3 border border-secondary">
                             <h6 class="text-white fw-bold mb-2"><i class="fas fa-user-plus text-info me-1"></i> Añadir Participante Manual (Modo Juez):</h6>
                             <form method="POST" action="{{ route('events.addAssist', ['event' => $event->id]) }}" class="input-group">
@@ -826,7 +826,7 @@
 
                                         <div class="d-flex align-items-center flex-wrap gap-2">
                                             {{-- Selector de Puesto Manual / Automático --}}
-                                            @if (!in_array($event->status, ["CLOSE", "INVALID"]) && $canManageTournament)
+                                            @if (!in_array($event->status, ["CLOSED", "INVALID"]) && $canManageTournament)
                                                 <input type="hidden" name="participantes[{{ $assist->id }}][id]" value="{{ $assist->id }}">
                                                 <select class="form-select form-select-sm fw-bold bg-black text-white border-2 border-secondary" style="width: 145px;" name="participantes[{{ $assist->id }}][puesto]">
                                                     <option value="participante" {{ in_array($assist->pivot->puesto, ['participante', 'active', null, '']) ? 'selected' : '' }}>Participante</option>
@@ -855,7 +855,7 @@
                                             {{-- Botones de Staff: Ver Deck, Editar Deck del jugador y Drop rápido --}}
                                             @php
                                                 $hasRes = count($playerCombos) > 0;
-                                                $canViewDeck = $hasRes && (in_array($event->status, ['CLOSE', 'COMPLETED', 'PENDING', 'REVIEW']) || $canManageTournament);
+                                                $canViewDeck = $hasRes && (in_array($event->status, ['CLOSED', 'COMPLETED', 'PENDING', 'REVIEW']) || $canManageTournament);
                                             @endphp
 
                                             @if($canViewDeck)
@@ -864,7 +864,7 @@
                                                 </button>
                                             @endif
 
-                                            @if($canManageTournament && !in_array($event->status, ['CLOSE', 'INVALID']))
+                                            @if($canManageTournament && !in_array($event->status, ['CLOSED', 'INVALID']))
                                                 <button type="button" onclick="abrirModalDeckParticipanteWeb({{ $assist->id }}, '{{ addslashes($assist->name) }}')" class="btn btn-sm btn-info text-dark fw-bold border-2 border-dark" title="Meter / Editar Deck de {{ $assist->name }}">
                                                     <i class="fas fa-layer-group"></i>
                                                 </button>
@@ -901,7 +901,7 @@
                                 </div>
                             @endforeach
 
-                            @if (!in_array($event->status, ["CLOSE", "INVALID"]) && $canManageTournament)
+                            @if (!in_array($event->status, ["CLOSED", "INVALID"]) && $canManageTournament)
                                 <div class="mt-4 p-4 border border-dark" style="background: #000;">
                                     <h5 class="font-Oswald text-white fs-3 mb-3"><i class="fas fa-lock me-2" style="color: var(--shonen-red);"></i>CIERRE DE TORNEO</h5>
 

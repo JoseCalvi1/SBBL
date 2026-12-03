@@ -251,6 +251,7 @@ class TournamentEngineController extends Controller
             'can_rerandomize_bracket'  => $canRerandomizeBracket,
             'can_rerandomize_swiss'    => $canRerandomizeSwiss,
             'swiss_group_players'      => $swissGroupPlayers,
+            'locked_top_cut'           => $this->getLockedSwissTopCut($event),
             'bye_player'              => $byeMatch && $byeMatch->player1 ? $byeMatch->player1->name : null,
             'bye_players'             => $byePlayers,
             'matches'                 => $matches,
@@ -306,6 +307,18 @@ class TournamentEngineController extends Controller
 
         $groupsCount = max(1, (int) $request->input('groups_count', 1));
         $result = $engine->generateNextRound($event, $groupsCount);
+
+        if (!empty($result['success']) && !$hadMatchesBefore && ($event->configuration === 'Swiss' || empty($event->configuration))) {
+            if ($request->boolean('no_top_cut')) {
+                $this->saveLockedSwissTopCut($event, null, null, true);
+            } else {
+                $reqTopSize = $request->filled('top_size') ? (int) $request->input('top_size') : null;
+                $reqTopPerGroup = $request->filled('top_per_group') ? (int) $request->input('top_per_group') : null;
+                if ($reqTopSize || $reqTopPerGroup) {
+                    $this->saveLockedSwissTopCut($event, $reqTopSize, $reqTopPerGroup, false);
+                }
+            }
+        }
 
         TournamentMatch::where('event_id', $eventId)
             ->whereIn('bracket_type', ['swiss', 'round_robin'])
@@ -612,12 +625,44 @@ class TournamentEngineController extends Controller
             ->orderBy('id', 'asc')
             ->get();
 
+        $event = Event::find($match->event_id);
+        $isCopa3to1 = $event && $event->beys === 'copaespecial2';
+        $is3to1SingleBey = false;
+
+        if ($isCopa3to1) {
+            $isSemiOrFinal = false;
+            if (in_array($match->bracket_type, ['grand_final', 'grand_final_reset'], true)) {
+                $isSemiOrFinal = true;
+            } elseif ($match->bracket_type === 'winners') {
+                $maxWinnersRound = (int) TournamentMatch::where('event_id', $match->event_id)
+                    ->where('bracket_type', 'winners')
+                    ->max('round_number');
+                $matchesInRound = TournamentMatch::where('event_id', $match->event_id)
+                    ->where('bracket_type', 'winners')
+                    ->where('round_number', $match->round_number)
+                    ->count();
+                if ($match->round_number >= $maxWinnersRound || $matchesInRound <= 2) {
+                    $isSemiOrFinal = true;
+                }
+            } elseif ($match->bracket_type === 'losers') {
+                $maxLosersRound = (int) TournamentMatch::where('event_id', $match->event_id)
+                    ->where('bracket_type', 'losers')
+                    ->max('round_number');
+                if ($maxLosersRound > 0 && $match->round_number >= ($maxLosersRound - 1)) {
+                    $isSemiOrFinal = true;
+                }
+            }
+            $is3to1SingleBey = !$isSemiOrFinal;
+        }
+
         return response()->json([
-            'match'         => $match,
-            'p1_deck'       => $p1Deck,
-            'p2_deck'       => $p2Deck,
-            'battles'       => $battles,
-            'is_team_match' => false
+            'match'             => $match,
+            'p1_deck'           => $p1Deck,
+            'p2_deck'           => $p2Deck,
+            'battles'           => $battles,
+            'is_team_match'     => false,
+            'is_copa_3to1'      => $isCopa3to1,
+            'is_3to1_single_bey'=> $is3to1SingleBey,
         ]);
     }
 
@@ -1061,8 +1106,19 @@ class TournamentEngineController extends Controller
             return response()->json(['success' => false, 'message' => '⛔ Acceso denegado.'], 403);
         }
 
-        $topPerGroup = $request->filled('top_per_group') ? (int) $request->input('top_per_group') : null;
-        $result = $engine->generateTopCut($event, (int) $request->top_size, $topPerGroup);
+        $locked = $this->getLockedSwissTopCut($event);
+        if ($locked) {
+            if (!empty($locked['no_top_cut'])) {
+                return response()->json(['success' => false, 'message' => '⛔ Este torneo fue configurado sin Top Cut al iniciar la Ronda 1.'], 422);
+            }
+            $topPerGroup = !empty($locked['top_per_group']) ? (int) $locked['top_per_group'] : null;
+            $topSize = !empty($locked['top_size']) ? (int) $locked['top_size'] : (int) $request->top_size;
+        } else {
+            $topPerGroup = $request->filled('top_per_group') ? (int) $request->input('top_per_group') : null;
+            $topSize = (int) $request->top_size;
+        }
+
+        $result = $engine->generateTopCut($event, $topSize, $topPerGroup);
 
         if ($result['success']) {
             try {
@@ -1827,5 +1883,29 @@ class TournamentEngineController extends Controller
     {
         $event = \App\Models\Event::with('region')->findOrFail($eventId);
         return view('hub.tv', compact('event'));
+    }
+
+    private function getLockedSwissTopCut(Event $event): ?array
+    {
+        $note = (string) ($event->note ?? '');
+        if (preg_match('/<!--\s*SBBL_TOPCUT:(.*?)\s*-->/s', $note, $m)) {
+            $decoded = json_decode($m[1], true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return null;
+    }
+
+    private function saveLockedSwissTopCut(Event $event, ?int $topSize, ?int $topPerGroup, bool $noTopCut = false): void
+    {
+        $cleanNote = preg_replace('/<!--\s*SBBL_TOPCUT:.*?\s*-->/s', '', (string) ($event->note ?? ''));
+        $payload = json_encode([
+            'top_size'      => $topSize,
+            'top_per_group' => $topPerGroup,
+            'no_top_cut'    => $noTopCut,
+        ]);
+        $event->note = trim($cleanNote) . "\n<!-- SBBL_TOPCUT:{$payload} -->";
+        $event->save();
     }
 }

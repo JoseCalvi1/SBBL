@@ -344,6 +344,7 @@ class SwissEngine
     {
         $stats = [];
         $playedOpponents = [];
+        $lastRoundOpponent = [];
         $hadBye = [];
 
         foreach ($players as $player) {
@@ -354,6 +355,7 @@ class SwissEngine
                 'point_diff' => 0,
             ];
             $playedOpponents[$player->id] = [];
+            $lastRoundOpponent[$player->id] = null;
             $hadBye[$player->id] = false;
         }
 
@@ -376,9 +378,15 @@ class SwissEngine
             if ($match->player1_id && $match->player2_id) {
                 if (isset($playedOpponents[$match->player1_id])) {
                     $playedOpponents[$match->player1_id][] = $match->player2_id;
+                    if ((int) $match->round_number === ($roundNumber - 1)) {
+                        $lastRoundOpponent[$match->player1_id] = $match->player2_id;
+                    }
                 }
                 if (isset($playedOpponents[$match->player2_id])) {
                     $playedOpponents[$match->player2_id][] = $match->player1_id;
+                    if ((int) $match->round_number === ($roundNumber - 1)) {
+                        $lastRoundOpponent[$match->player2_id] = $match->player1_id;
+                    }
                 }
 
                 $s1 = (int) $match->player1_score;
@@ -433,34 +441,44 @@ class SwissEngine
             }
         }
 
-        foreach ($rankedPlayerIds as $pid) {
-            if (in_array($pid, $matched)) continue;
+        $unpairedIds = array_values(array_diff($rankedPlayerIds, $matched));
+        $solvedPairs = [];
+        $steps = 0;
 
-            $opponentFound = false;
-            foreach ($rankedPlayerIds as $potentialOpponent) {
-                if ($pid == $potentialOpponent) continue;
-                if (in_array($potentialOpponent, $matched)) continue;
+        if (!$this->solveSwissPairings($unpairedIds, $playedOpponents, $solvedPairs, $steps)) {
+            // Fallback si matemáticamente no existe emparejamiento sin repetición:
+            // priorizar rivales NO enfrentados en la ronda inmediatamente anterior y con menos repeticiones.
+            $solvedPairs = [];
+            $used = [];
+            foreach ($unpairedIds as $pid) {
+                if (isset($used[$pid])) continue;
 
-                if (!in_array($potentialOpponent, $playedOpponents[$pid] ?? [])) {
-                    $pairings[] = ['p1' => $pid, 'p2' => $potentialOpponent];
-                    $matched[] = $pid;
-                    $matched[] = $potentialOpponent;
-                    $opponentFound = true;
-                    break;
-                }
-            }
+                $bestOpp = null;
+                $bestScore = PHP_INT_MAX;
+                $oppCounts = array_count_values($playedOpponents[$pid] ?? []);
 
-            if (!$opponentFound) {
-                foreach ($rankedPlayerIds as $potentialOpponent) {
-                    if ($pid != $potentialOpponent && !in_array($potentialOpponent, $matched)) {
-                        $pairings[] = ['p1' => $pid, 'p2' => $potentialOpponent];
-                        $matched[] = $pid;
-                        $matched[] = $potentialOpponent;
-                        break;
+                foreach ($unpairedIds as $cand) {
+                    if ($cand == $pid || isset($used[$cand])) continue;
+                    $repeatCount = $oppCounts[$cand] ?? 0;
+                    $wasLastRound = (($lastRoundOpponent[$pid] ?? null) == $cand) ? 1 : 0;
+                    // Penalización enorme por repetir ronda consecutiva, luego por número total de cruces
+                    $score = ($wasLastRound * 1000) + ($repeatCount * 10);
+                    if ($score < $bestScore) {
+                        $bestScore = $score;
+                        $bestOpp = $cand;
+                        if ($score === 0) break;
                     }
+                }
+
+                if ($bestOpp !== null) {
+                    $solvedPairs[] = ['p1' => $pid, 'p2' => $bestOpp];
+                    $used[$pid] = true;
+                    $used[$bestOpp] = true;
                 }
             }
         }
+
+        $pairings = array_merge($pairings, $solvedPairs);
 
         $matchesCreated = 0;
         foreach ($pairings as $pair) {
@@ -481,6 +499,39 @@ class SwissEngine
         }
 
         return $matchesCreated;
+    }
+
+    /**
+     * Backtracking rápido para encontrar un emparejamiento sin cruces repetidos respetando al máximo el orden de ranking.
+     */
+    private function solveSwissPairings(array $remaining, array $playedOpponents, array &$result, int &$steps): bool
+    {
+        if (count($remaining) < 2) {
+            return true;
+        }
+        if ($steps > 5000) {
+            return false;
+        }
+        $steps++;
+
+        $p1 = $remaining[0];
+        $rest = array_slice($remaining, 1);
+
+        foreach ($rest as $idx => $p2) {
+            if (in_array($p2, $playedOpponents[$p1] ?? [])) {
+                continue;
+            }
+            $nextRemaining = $rest;
+            array_splice($nextRemaining, $idx, 1);
+
+            $result[] = ['p1' => $p1, 'p2' => $p2];
+            if ($this->solveSwissPairings($nextRemaining, $playedOpponents, $result, $steps)) {
+                return true;
+            }
+            array_pop($result);
+        }
+
+        return false;
     }
 
     private function getActivePlayers(\App\Models\Event $event)

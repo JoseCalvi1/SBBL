@@ -478,6 +478,9 @@
                                     <div class="small text-success fw-bold"><i class="fas fa-check-circle me-1"></i> Cuenta sincronizada con el servidor oficial SBBL</div>
                                 @else
                                     <div class="small text-white-50">Vincula tu cuenta para acceder a los canales de torneos y comunidad.</div>
+                                    <div class="small text-warning fw-bold mt-1">
+                                        <i class="fas fa-exclamation-triangle me-1"></i> Importante: entra primero al servidor de Discord y haz la vinculación después. Si la haces antes de entrar, no funcionará.
+                                    </div>
                                 @endif
                             </div>
                         </div>

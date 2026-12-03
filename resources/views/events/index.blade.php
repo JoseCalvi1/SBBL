@@ -93,7 +93,7 @@
                         <option value="OPEN" {{ request('estado') == 'OPEN' ? 'selected' : '' }}>🟢 Abierto</option>
                         <option value="LIVE" {{ request('estado') == 'LIVE' ? 'selected' : '' }}>🔴 En Curso (LIVE)</option>
                         <option value="PENDING_REVIEW" {{ request('estado') == 'PENDING_REVIEW' ? 'selected' : '' }}>🟡 Pendiente / En revisión</option>
-                        <option value="CLOSE" {{ request('estado') == 'CLOSE' ? 'selected' : '' }}>🔒 Cerrado</option>
+                        <option value="CLOSED" {{ request('estado') == 'CLOSED' ? 'selected' : '' }}>🔒 Cerrado</option>
                         <option value="INVALID" {{ request('estado') == 'INVALID' ? 'selected' : '' }}>❌ Inválido</option>
                     </select>
                 </div>
@@ -155,8 +155,8 @@
 
             <div class="event-admin-card p-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between
                 {{ $isPast ? 'card-past' : '' }}
-                {{ $allApproved && !in_array($event->status, ['INVALID', 'CLOSE']) ? 'card-approved' : '' }}
-                {{ $hasRejected && !in_array($event->status, ['INVALID', 'CLOSE']) ? 'card-rejected' : '' }}">
+                {{ $allApproved && !in_array($event->status, ['INVALID', 'CLOSED']) ? 'card-approved' : '' }}
+                {{ $hasRejected && !in_array($event->status, ['INVALID', 'CLOSED']) ? 'card-rejected' : '' }}">
 
                 <div class="flex-grow-1 w-100 pe-md-3">
                     {{-- Fila 1: Badges de Tipo, Estado y Modo --}}
@@ -276,7 +276,7 @@
                         }
                     @endphp
 
-                    @if (!in_array($event->status, ['INVALID', 'CLOSE', 'OPEN']) && in_array($event->beys, ['ranking', 'rankingplus']))
+                    @if (!in_array($event->status, ['INVALID', 'CLOSED', 'OPEN']) && in_array($event->beys, ['ranking', 'rankingplus']))
                         <div class="d-flex flex-wrap align-items-center gap-2 mb-2 mt-2 pt-2 border-top border-secondary" id="review-buttons-{{ $event->id }}">
                             <span class="badge bg-info text-black">
                                 <i class="fas fa-user-check me-1"></i> Revisiones: {{ $reviewsCount }}/{{ $maxReviews }}
@@ -307,7 +307,7 @@
                         </div>
                     @endif
 
-                    @if ((Auth::user()->hasAnyRole(['juez', 'admin'])) && !in_array($event->status, ['INVALID', 'CLOSE']) && in_array($event->beys, ['ranking', 'rankingplus']))
+                    @if ((Auth::user()->hasAnyRole(['juez', 'admin'])) && !in_array($event->status, ['INVALID', 'CLOSED']) && in_array($event->beys, ['ranking', 'rankingplus']))
                         <div class="d-flex flex-wrap gap-2 mt-2">
                             <button type="button" class="btn btn-success btn-sm fw-bold" data-bs-toggle="modal" data-bs-target="#validarModal{{ $event->id }}">
                                 ✅ Validar evento
@@ -318,7 +318,7 @@
                         </div>
                     @endif
 
-                    @if (in_array($event->beys, ['ranking', 'rankingplus']) && (in_array($event->status, ['INVALID', 'CLOSE']) || Auth::user()->hasRole('admin')))
+                    @if (in_array($event->beys, ['ranking', 'rankingplus']) && (in_array($event->status, ['INVALID', 'CLOSED']) || Auth::user()->hasRole('admin')))
                         <button class="btn btn-outline-light btn-sm mb-1 mt-2" type="button" data-bs-toggle="collapse" data-bs-target="#reviewCollapse{{ $event->id }}" aria-expanded="false" aria-controls="reviewCollapse{{ $event->id }}">
                             <i class="fas fa-comments me-1"></i> Mostrar validadores y comentarios ({{ $event->reviews->count() }})
                         </button>
@@ -392,7 +392,7 @@
 
 @section('scripts')
     @foreach ($events as $event)
-        @if (!in_array($event->status, ['INVALID', 'CLOSE', 'OPEN']))
+        @if (!in_array($event->status, ['INVALID', 'CLOSED', 'OPEN']))
             <div class="modal fade" id="validarModal{{ $event->id }}" tabindex="-1" aria-labelledby="validarModalLabel{{ $event->id }}" aria-hidden="true">
               <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content">
@@ -477,7 +477,7 @@
     @endforeach
 
     @foreach ($events as $event)
-        @if (!in_array($event->status, ['INVALID', 'CLOSE']))
+        @if (!in_array($event->status, ['INVALID', 'CLOSED']))
             <div class="modal fade" id="reviewModal{{ $event->id }}" tabindex="-1" aria-hidden="true" style="z-index: 9999;">
                 <div class="modal-dialog">
                     <form class="ajax-review-form" action="{{ route('event.review', $event->id) }}" method="POST" data-event-id="{{ $event->id }}">
