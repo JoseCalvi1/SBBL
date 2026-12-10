@@ -906,10 +906,10 @@
                                     <h5 class="font-Oswald text-white fs-3 mb-3"><i class="fas fa-lock me-2" style="color: var(--shonen-red);"></i>CIERRE DE TORNEO</h5>
 
                                     <label class="form-label text-white-50 small fw-bold text-uppercase">Link YouTube del Torneo (Opcional)</label>
-                                    <input type="url" name="iframe" autocomplete="off" class="form-control fw-bold border-2 border-secondary bg-darkblue text-white mb-3 p-2" placeholder="https://youtube.com/... (Opcional)" value="{{ old('iframe', $event->iframe) }}">
+                                    <input type="url" name="iframe" autocomplete="off" class="form-control fw-bold border-2 border-secondary bg-darkblue mb-3 p-2" placeholder="https://youtube.com/... (Opcional)" value="{{ old('iframe', $event->iframe) }}">
 
                                     <label class="form-label text-white-50 small fw-bold text-uppercase">Link del Cuadro / Challonge (Opcional — Se rellena solo si usas el motor SBBL)</label>
-                                    <input type="url" name="challonge" autocomplete="off" class="form-control fw-bold border-2 border-secondary bg-darkblue text-white mb-3 p-2" placeholder="Link del Cuadro o Challonge (Opcional)" value="{{ old('challonge', $event->challonge ?: (!empty($hasEngineBracket) ? route('torneo.bracket', $event->id) : '')) }}">
+                                    <input type="url" name="challonge" autocomplete="off" class="form-control fw-bold border-2 border-secondary bg-darkblue mb-3 p-2" placeholder="Link del Cuadro o Challonge (Opcional)" value="{{ old('challonge', $event->challonge ?: (!empty($hasEngineBracket) ? route('torneo.bracket', $event->id) : '')) }}">
 
                                     <div class="form-check mb-4 bg-dark p-3 border border-warning">
                                         <input class="form-check-input ms-1" type="checkbox" id="podioCheck" required style="transform: scale(1.5);">

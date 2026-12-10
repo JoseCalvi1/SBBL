@@ -1,0 +1,35 @@
+{
+  "version": "1.0.0",
+  "basePath": "/rpg/assets",
+  "fallbackMode": "procedural",
+  "tilesets": {
+    "jerez_overworld": null,
+    "jerez_walls": null
+  },
+  "paperdoll": {
+    "base_body": null,
+    "hair_spiky": null,
+    "hair_bob": null,
+    "hair_ponytail": null,
+    "hair_cap": null,
+    "outfit_street": null,
+    "outfit_jacket": null,
+    "outfit_hoodie": null,
+    "outfit_pro": null,
+    "acc_visor": null,
+    "acc_scarf": null,
+    "acc_headband": null
+  },
+  "npcs": {
+    "judge": null,
+    "dialogue_npc": null,
+    "park_boss": null,
+    "tournament_ace": null
+  },
+  "portraits": {},
+  "stadiums": {
+    "street": null,
+    "xtreme": null,
+    "corrupted": null
+  }
+}

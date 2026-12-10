@@ -274,10 +274,15 @@ class FantasyController extends Controller
 
         $tipo = $validated['type'] ?? 'standard';
         $cantidad = (int) ($validated['amount'] ?? 1);
-        $costeGemas = (($tipo === 'premium') ? 150 : 50) * $cantidad;
+
+        if ($tipo === 'premium') {
+            $costeGemas = ($cantidad === 10) ? 850 : (100 * $cantidad);
+        } else {
+            $costeGemas = ($cantidad === 10) ? 350 : (40 * $cantidad);
+        }
         $multiplicador = ($tipo === 'premium') ? 1.2 : 1.0;
 
-        return DB::transaction(function () use ($costeGemas, $cantidad, $multiplicador) {
+        return DB::transaction(function () use ($tipo, $costeGemas, $cantidad, $multiplicador) {
             $manager = FantasyManager::where('user_id', Auth::id())->lockForUpdate()->first();
             if (!$manager) {
                 $manager = FantasyManager::create([
@@ -320,8 +325,7 @@ class FantasyController extends Controller
                 ->flip()
                 ->all();
 
-            $resultados = [];
-
+            $raritiesRolled = [];
             for ($i = 0; $i < $cantidad; $i++) {
                 $tirada = random_int(1, 100);
                 $rareza = 'COMÚN';
@@ -332,7 +336,27 @@ class FantasyController extends Controller
                 } elseif ($tirada > 98) {
                     $rareza = 'LEGENDARIO';
                 }
+                $raritiesRolled[] = $rareza;
+            }
 
+            // Garantizado en x10: Estándar => al menos 1 RARO+; Premium => al menos 1 ÉPICO+
+            if ($cantidad === 10) {
+                if ($tipo === 'premium') {
+                    $hasEpicPlus = collect($raritiesRolled)->contains(fn($r) => in_array($r, ['ÉPICO', 'LEGENDARIO'], true));
+                    if (!$hasEpicPlus) {
+                        $raritiesRolled[9] = 'ÉPICO';
+                    }
+                } else {
+                    $hasRarePlus = collect($raritiesRolled)->contains(fn($r) => in_array($r, ['RARO', 'ÉPICO', 'LEGENDARIO'], true));
+                    if (!$hasRarePlus) {
+                        $raritiesRolled[9] = 'RARO';
+                    }
+                }
+            }
+
+            $resultados = [];
+
+            foreach ($raritiesRolled as $rareza) {
                 $jugadoresPosibles = array_filter($poolGacha, fn($p) => ($p['detailed_stats']['rarity'] ?? 'COMÚN') === $rareza);
                 if (empty($jugadoresPosibles)) {
                     $jugadoresPosibles = $poolGacha;
@@ -617,77 +641,87 @@ class FantasyController extends Controller
     {
         $validated = $request->validate([
             'currency' => 'sometimes|in:coins,gems',
+            'amount'   => 'sometimes|integer|in:1,5',
         ]);
 
         $currency = $validated['currency'] ?? 'coins';
+        $amount = (int) ($validated['amount'] ?? 1);
 
-        return DB::transaction(function () use ($currency) {
+        $costGems = ($amount === 5) ? 110 : 25;
+        $costCoins = ($amount === 5) ? 900 : 200;
+
+        return DB::transaction(function () use ($currency, $amount, $costGems, $costCoins) {
             $manager = FantasyManager::where('user_id', Auth::id())->lockForUpdate()->first();
             if (!$manager) {
                 return response()->json(['error' => 'No se encontró el perfil de mánager.'], 400);
             }
 
             if ($currency === 'gems') {
-                if ($manager->gems_balance < 50) {
-                    return response()->json(['error' => 'No tienes Gemas suficientes (Cuesta 50 💎).'], 400);
+                if ($manager->gems_balance < $costGems) {
+                    return response()->json(['error' => "No tienes Gemas suficientes (Cuesta {$costGems} 💎)."], 400);
                 }
-                $manager->decrement('gems_balance', 50);
+                $manager->decrement('gems_balance', $costGems);
             } else {
-                if ($manager->coins_balance < 150) {
-                    return response()->json(['error' => 'No tienes Créditos suficientes (Cuesta 150 ⟠).'], 400);
+                if ($manager->coins_balance < $costCoins) {
+                    return response()->json(['error' => "No tienes Créditos suficientes (Cuesta {$costCoins} ⟠)."], 400);
                 }
-                $manager->decrement('coins_balance', 150);
+                $manager->decrement('coins_balance', $costCoins);
             }
 
             $slots = ['lanzador', 'equipacion', 'guantes', 'mascara'];
-            $slotElegido = $slots[array_rand($slots)];
+            $items = [];
 
-            $tirada = random_int(1, 100);
-            if ($tirada <= 70) {
-                $rareza = 'COMÚN';
-                $color = '#c5c6c7';
-                $mult = 1.01;
-                $nombres = [
-                    'lanzador'   => 'Lanzador Ligero Proto',
-                    'equipacion' => 'Camiseta SBBL de Entrenamiento',
-                    'guantes'    => 'Guante de Agarre Básico',
-                    'mascara'    => 'Visor de Datos Simple',
-                ];
-            } elseif ($tirada <= 92) {
-                $rareza = 'RARO';
-                $color = '#66fcf1';
-                $mult = 1.03;
-                $nombres = [
-                    'lanzador'   => 'String Launcher Custom',
-                    'equipacion' => 'Sudadera Neón Espectador',
-                    'guantes'    => 'Mitones de Cuero Reforzado',
-                    'mascara'    => 'Máscara Antigas Filtrante',
-                ];
-            } else {
-                $rareza = 'ÉPICO';
-                $color = '#e0129a';
-                $mult = 1.05;
-                $nombres = [
-                    'lanzador'   => 'Lanzador Digital SBBL Pro',
-                    'equipacion' => 'Chaqueta de Competición Élite',
-                    'guantes'    => 'Guantelete de Titanio Termoajustado',
-                    'mascara'    => 'Visor Holográfico Cyberpunk',
-                ];
+            for ($i = 0; $i < $amount; $i++) {
+                $slotElegido = $slots[array_rand($slots)];
+
+                $tirada = random_int(1, 100);
+                if ($tirada <= 70) {
+                    $rareza = 'COMÚN';
+                    $color = '#c5c6c7';
+                    $mult = 1.01;
+                    $nombres = [
+                        'lanzador'   => 'Lanzador Ligero Proto',
+                        'equipacion' => 'Camiseta SBBL de Entrenamiento',
+                        'guantes'    => 'Guante de Agarre Básico',
+                        'mascara'    => 'Visor de Datos Simple',
+                    ];
+                } elseif ($tirada <= 92) {
+                    $rareza = 'RARO';
+                    $color = '#66fcf1';
+                    $mult = 1.03;
+                    $nombres = [
+                        'lanzador'   => 'String Launcher Custom',
+                        'equipacion' => 'Sudadera Neón Espectador',
+                        'guantes'    => 'Mitones de Cuero Reforzado',
+                        'mascara'    => 'Máscara Antigas Filtrante',
+                    ];
+                } else {
+                    $rareza = 'ÉPICO';
+                    $color = '#e0129a';
+                    $mult = 1.05;
+                    $nombres = [
+                        'lanzador'   => 'Lanzador Digital SBBL Pro',
+                        'equipacion' => 'Chaqueta de Competición Élite',
+                        'guantes'    => 'Guantelete de Titanio Termoajustado',
+                        'mascara'    => 'Visor Holográfico Cyberpunk',
+                    ];
+                }
+
+                $items[] = FantasyItem::create([
+                    'fantasy_manager_id' => $manager->id,
+                    'name'               => $nombres[$slotElegido],
+                    'slot_type'          => $slotElegido,
+                    'rarity'             => $rareza,
+                    'rarity_color'       => $color,
+                    'stat_multiplier'    => $mult,
+                    'fantasy_roster_id'  => null,
+                ]);
             }
-
-            $item = FantasyItem::create([
-                'fantasy_manager_id' => $manager->id,
-                'name'               => $nombres[$slotElegido],
-                'slot_type'          => $slotElegido,
-                'rarity'             => $rareza,
-                'rarity_color'       => $color,
-                'stat_multiplier'    => $mult,
-                'fantasy_roster_id'  => null,
-            ]);
 
             return response()->json([
                 'message' => '¡Suministros desencriptados con éxito!',
-                'item'    => $item,
+                'item'    => $items[0],
+                'items'   => $items,
                 'wallet'  => ['coins' => $manager->coins_balance, 'gems' => $manager->gems_balance],
             ]);
         });

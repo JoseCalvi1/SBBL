@@ -315,8 +315,32 @@
                     </button>
                 </div>
 
+                <div class="market-filters" style="padding: 10px; margin-bottom: 12px;">
+                    <input type="text" v-model="benchSearch" placeholder="BUSCAR EN BANQUILLO..." class="cyber-input" style="font-size: 0.8rem; padding: 6px 8px;">
+                    <div class="filter-row">
+                        <select v-model="benchFilter" class="cyber-select">
+                            <option value="ALL">TODOS</option>
+                            <option value="UPCOMING">JUEGA PRONTO 📅</option>
+                            <option value="FUSION">LISTOS FUSIÓN 🧬</option>
+                        </select>
+                        <select v-model="benchRegion" class="cyber-select">
+                            <option value="ALL">TODAS LAS REGIONES</option>
+                            <option v-for="reg in availableRegions" :key="'b-'+reg" :value="reg">{{ reg }}</option>
+                        </select>
+                    </div>
+                    <div class="filter-row">
+                        <select v-model="benchSort" @change="sortBench" class="cyber-select">
+                            <option value="price_desc">ORDEN: PRECIO MAYOR</option>
+                            <option value="price_asc">ORDEN: PRECIO MENOR</option>
+                            <option value="mult_desc">ORDEN: MULTIPLICADOR ⚡</option>
+                            <option value="name_asc">ORDEN: NOMBRE A-Z</option>
+                        </select>
+                    </div>
+                </div>
+
                 <draggable v-model="banquillo" group="jugadores" class="drag-grid" :disabled="isBulkMode" :fallbackTolerance="5">
                     <div v-for="element in banquillo" :key="element.id"
+                         v-show="matchesBenchFilter(element)"
                          class="cyber-card bench-card"
                          :class="{'selected-for-sell': isBulkMode && selectedBulk.includes(element.id)}"
                          :style="{ borderBottom: '4px solid ' + (element.player?.detailed_stats?.rarity_color || '#c5c6c7') }"
@@ -363,11 +387,15 @@
                         <option value="price_desc">PRECIO: MAYOR A MENOR</option><option value="price_asc">PRECIO: MENOR A MAYOR</option>
                     </select>
                 </div>
-                <div class="filter-row" style="margin-top: 8px;">
+                <div class="filter-row" style="margin-top: 4px;">
                     <select v-model="marketActivityFilter" class="cyber-select">
                         <option value="ACTIVE">ACTIVOS DE TEMPORADA</option>
                         <option value="UPCOMING">CON TORNEO PRÓXIMO 📅</option>
                         <option value="ALL">TODOS LOS BLADERS</option>
+                    </select>
+                    <select v-model="selectedRegion" class="cyber-select">
+                        <option value="ALL">TODAS LAS REGIONES</option>
+                        <option v-for="reg in availableRegions" :key="'m-'+reg" :value="reg">{{ reg }}</option>
                     </select>
                 </div>
             </div>
@@ -386,36 +414,43 @@
             </div>
         </div>
 
-        <div v-if="currentView === 'gacha'" class="market-view" style="text-align: center; margin-top: 20px;">
-            <h2 class="cyber-title" style="color: #e0129a; margin-bottom: 10px;">// EXTRACCIÓN</h2>
-            <p style="color: #c5c6c7; margin-bottom: 30px;">Top 80 Bladers Activos Garantizados.</p>
+        <div v-if="currentView === 'gacha'" class="market-view" style="text-align: center; margin-top: 10px;">
+            <h2 class="cyber-title" style="color: #e0129a; margin-bottom: 6px; letter-spacing: 3px;">// CÁMARA DE EXTRACCIÓN</h2>
+            <p style="color: #c5c6c7; margin-bottom: 18px; font-size: 0.85rem;">Top 80 Bladers Activos · Cartas con multiplicador y equipamiento.</p>
 
-            <div class="gacha-pack-container" style="display: flex; flex-direction: column; align-items: center; gap: 20px;">
-                <div class="pack-box normal-pack">
-                    <div class="cube-visual" :class="{'shake-animation': isOpeningPack}">📦</div>
-                    <h4 style="margin: 10px 0; color: #fff;">ESTÁNDAR (x1.0)</h4>
-                    <div style="display: flex; gap: 10px; width: 100%; margin-top: 15px;">
-                        <button @click="openPack('standard', 1)" class="gacha-btn" :disabled="isOpeningPack">x1 (50 💎)</button>
-                        <button @click="openPack('standard', 10)" class="gacha-btn" :disabled="isOpeningPack" style="background:#8a0b5f;">x10 (500 💎)</button>
+            <div class="gacha-pack-container" style="display: flex; flex-direction: column; align-items: center; gap: 18px;">
+                <div class="pack-box epic-pack-standard">
+                    <span class="pack-tier-pill" style="background: rgba(224,18,154,0.2); color: #ff4ec4; border-color: #e0129a;">⭐ GARANTIZADO: 1 RARO+ EN x10</span>
+                    <div class="cube-visual cube-float" :class="{'shake-animation': isOpeningPack}">📦</div>
+                    <h4 style="margin: 6px 0 2px 0; color: #fff; font-size: 1.25rem; letter-spacing: 1px;">CÁPSULA ESTÁNDAR (x1.0)</h4>
+                    <div style="font-family: 'Share Tech Mono'; font-size: 0.68rem; color: #c5c6c7; margin-bottom: 10px;">75% Común · 15% Raro · 8% Épico · 2% Legendario</div>
+                    <div style="display: flex; gap: 10px; width: 100%;">
+                        <button @click="openPack('standard', 1)" class="gacha-btn" :disabled="isOpeningPack">x1 (40 💎)</button>
+                        <button @click="openPack('standard', 10)" class="gacha-btn" :disabled="isOpeningPack" style="background: linear-gradient(90deg, #9d0b6c, #e0129a);">x10 (350 💎)</button>
                     </div>
                 </div>
 
-                <div class="pack-box premium-pack">
-                    <div class="cube-visual" :class="{'shake-animation': isOpeningPack}" style="filter: drop-shadow(0 0 20px #f2a900);">✨📦✨</div>
-                    <h4 style="margin: 10px 0; color: #f2a900;">PREMIUM (x1.2)</h4>
-                    <div style="display: flex; gap: 10px; width: 100%; margin-top: 15px;">
-                        <button @click="openPack('premium', 1)" class="gacha-btn premium-btn" :disabled="isOpeningPack">x1 (150 💎)</button>
-                        <button @click="openPack('premium', 10)" class="gacha-btn premium-btn" :disabled="isOpeningPack" style="background:#b37d00 !important;">x10 (1500 💎)</button>
+                <div class="pack-box premium-pack epic-pack-premium">
+                    <span class="pack-tier-pill" style="background: rgba(242,169,0,0.2); color: #ffd700; border-color: #f2a900;">👑 GARANTIZADO: 1 ÉPICO+ EN x10</span>
+                    <div class="cube-visual cube-float" :class="{'shake-animation': isOpeningPack}" style="filter: drop-shadow(0 0 24px #f2a900);">✨📦✨</div>
+                    <h4 style="margin: 6px 0 2px 0; color: #ffd700; font-size: 1.25rem; letter-spacing: 1px;">CÁPSULA PREMIUM (x1.2)</h4>
+                    <div style="font-family: 'Share Tech Mono'; font-size: 0.68rem; color: #f7d774; margin-bottom: 10px;">Todas las cartas salen evolucionadas a ⚡ x1.2</div>
+                    <div style="display: flex; gap: 10px; width: 100%;">
+                        <button @click="openPack('premium', 1)" class="gacha-btn premium-btn" :disabled="isOpeningPack">x1 (100 💎)</button>
+                        <button @click="openPack('premium', 10)" class="gacha-btn premium-btn" :disabled="isOpeningPack" style="background: linear-gradient(90deg, #c78600, #ffd700) !important;">x10 (850 💎)</button>
                     </div>
                 </div>
 
-                <div class="pack-box item-pack" style="border-color: #45a29e; margin-top: 20px;">
-                    <div class="cube-visual" :class="{'shake-animation': isOpeningItem}" style="filter: drop-shadow(0 0 15px #45a29e);">🎒</div>
-                    <h4 style="margin: 10px 0; color: #45a29e;">SUMINISTROS</h4>
-                    <p style="font-size:0.7rem; color:#c5c6c7;">Potencia a tus titulares con Objetos.</p>
-                    <div style="display: flex; gap: 10px; width: 100%; margin-top: 15px;">
-                        <button @click="openItemGacha('coins')" class="gacha-btn" :disabled="isOpeningItem" style="background:#45a29e; color:#0b0c10;">150 ⟠</button>
-                        <button @click="openItemGacha('gems')" class="gacha-btn" :disabled="isOpeningItem" style="background:#e0129a;">50 💎</button>
+                <div class="pack-box item-pack epic-pack-supply">
+                    <span class="pack-tier-pill" style="background: rgba(102,252,241,0.15); color: #66fcf1; border-color: #45a29e;">🚀 LANZADORES · 👕 EQUIPACIÓN · 🧤 GUANTES · 🎭 MÁSCARAS</span>
+                    <div class="cube-visual cube-float" :class="{'shake-animation': isOpeningItem}" style="filter: drop-shadow(0 0 20px #66fcf1);">🎒</div>
+                    <h4 style="margin: 6px 0 2px 0; color: #66fcf1; font-size: 1.2rem; letter-spacing: 1px;">CAJA DE SUMINISTROS</h4>
+                    <div style="font-family: 'Share Tech Mono'; font-size: 0.68rem; color: #c5c6c7; margin-bottom: 10px;">70% Común (+0.01) · 22% Raro (+0.03) · 8% Épico (+0.05)</div>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%;">
+                        <button @click="openItemGacha('coins', 1)" class="gacha-btn" :disabled="isOpeningItem" style="background:#45a29e; color:#0b0c10;">x1 (200 ⟠)</button>
+                        <button @click="openItemGacha('coins', 5)" class="gacha-btn" :disabled="isOpeningItem" style="background: linear-gradient(90deg, #2b7a78, #66fcf1); color:#0b0c10;">x5 (900 ⟠)</button>
+                        <button @click="openItemGacha('gems', 1)" class="gacha-btn" :disabled="isOpeningItem" style="background:#e0129a;">x1 (25 💎)</button>
+                        <button @click="openItemGacha('gems', 5)" class="gacha-btn" :disabled="isOpeningItem" style="background: linear-gradient(90deg, #9d0b6c, #e0129a);">x5 (110 💎)</button>
                     </div>
                 </div>
             </div>
@@ -532,6 +567,22 @@
             </div>
         </div>
 
+        <div v-if="supplyResults.length > 0" class="cyber-modal-overlay" @click.self="supplyResults = []" style="z-index: 2100;">
+            <div class="cyber-modal-content gacha-reveal" style="max-width: 440px; border-top-color: #66fcf1;">
+                <h3 class="gacha-title" style="color: #66fcf1; margin-bottom: 14px;">🎒 SUMINISTROS DESENCRIPTADOS</h3>
+                <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <div v-for="(it, idx) in supplyResults" :key="idx" class="inv-item" :style="{ borderLeftColor: it.rarity_color, borderLeftWidth: '4px' }">
+                        <div>
+                            <div style="color: #fff; font-weight: bold; font-size: 0.9rem;">{{ it.name }}</div>
+                            <div style="font-size: 0.72rem; font-family: 'Share Tech Mono';" :style="{ color: it.rarity_color }">{{ it.rarity }} · {{ it.slot_type.toUpperCase() }}</div>
+                        </div>
+                        <strong style="color: #66fcf1; align-self: center;">x{{ it.stat_multiplier }}</strong>
+                    </div>
+                </div>
+                <button class="modal-action-btn buy" style="width: 100%; margin-top: 16px;" @click="supplyResults = []">GUARDAR EN MOCHILA</button>
+            </div>
+        </div>
+
         <div v-if="showRewardModal" class="cyber-modal-overlay" style="z-index: 3000;">
             <div class="cyber-modal-content" style="border-top-color: #66fcf1; text-align: center; animation: popIn 0.5s ease-out forwards;">
                 <h2 style="color: #66fcf1; margin-bottom: 5px; font-size: 2rem;">¡BONO DIARIO!</h2>
@@ -616,14 +667,17 @@
                             <div class="inv-item none" @click="handleEquip(selectedPlayer.id, null, showItemSelector)">
                                 ❌ DESEQUIPAR ACTUAL
                             </div>
-                            <div v-for="item in inventoryItems.filter(i => i.slot_type === showItemSelector)"
+                            <div v-for="item in sortedSlotItems"
                                  :key="item.id" class="inv-item"
                                  :style="{borderLeftColor: item.rarity_color}"
                                  @click="handleEquip(selectedPlayer.id, item.id, showItemSelector)">
-                                <span>{{ item.name }}</span>
-                                <strong>x{{ item.stat_multiplier }}</strong>
+                                <div>
+                                    <div style="color: #fff; font-size: 0.85rem;">{{ item.name }}</div>
+                                    <div style="font-size: 0.68rem; font-family: 'Share Tech Mono';" :style="{ color: item.rarity_color }">{{ item.rarity }}</div>
+                                </div>
+                                <strong style="color: #66fcf1; align-self: center;">x{{ item.stat_multiplier }}</strong>
                             </div>
-                            <p v-if="inventoryItems.filter(i => i.slot_type === showItemSelector).length === 0" style="text-align:center; padding:20px; color:#45a29e; font-family: 'Share Tech Mono';">
+                            <p v-if="sortedSlotItems.length === 0" style="text-align:center; padding:20px; color:#45a29e; font-family: 'Share Tech Mono';">
                                 No tienes objetos sueltos de este tipo.
                             </p>
                         </div>
@@ -698,14 +752,20 @@ export default {
             captainId: null,
             searchQuery: '',
             selectedRarity: 'ALL',
+            selectedRegion: 'ALL',
             marketActivityFilter: 'ACTIVE',
             sortBy: 'price_desc',
+            benchSearch: '',
+            benchFilter: 'ALL',
+            benchRegion: 'ALL',
+            benchSort: 'price_desc',
             searchRanking: '',
             sortRankingBy: 'points_desc',
             rankingLimit: 25,
             showScoringInfo: false,
             historyData: [],
             gachaResults: [],
+            supplyResults: [],
             gachaFlash: null,
             gachaBestRarity: 'comun',
             isOpeningPack: false,
@@ -730,10 +790,24 @@ export default {
         };
     },
     computed: {
+        availableRegions() {
+            const set = new Set();
+            this.marketPlayers.forEach(p => { if (p.detailed_stats?.region_name) set.add(p.detailed_stats.region_name); });
+            this.banquillo.forEach(b => { if (b.player?.detailed_stats?.region_name) set.add(b.player.detailed_stats.region_name); });
+            return Array.from(set).sort((a, b) => a.localeCompare(b));
+        },
+        sortedSlotItems() {
+            if (!this.showItemSelector) return [];
+            return this.inventoryItems
+                .filter(i => i.slot_type === this.showItemSelector)
+                .slice()
+                .sort((a, b) => (parseFloat(b.stat_multiplier) - parseFloat(a.stat_multiplier)) || a.name.localeCompare(b.name));
+        },
         filteredMarketPlayers() {
             let result = [...this.marketPlayers];
             if (this.marketActivityFilter === 'ACTIVE') result = result.filter(p => p.is_active_player);
             else if (this.marketActivityFilter === 'UPCOMING') result = result.filter(p => p.has_upcoming_event);
+            if (this.selectedRegion !== 'ALL') result = result.filter(p => p.detailed_stats?.region_name === this.selectedRegion);
             if (this.searchQuery.trim() !== '') result = result.filter(p => p.name.toLowerCase().includes(this.searchQuery.toLowerCase()));
             if (this.selectedRarity !== 'ALL') result = result.filter(p => p.detailed_stats?.rarity === this.selectedRarity);
             result = result.sort((a, b) => (this.sortBy === 'price_desc') ? b.price - a.price : a.price - b.price);
@@ -817,7 +891,33 @@ export default {
                     const cap = this.titulares.find(p => p.is_captain);
                     this.captainId = cap ? cap.id : this.titulares[0].id;
                 }
+                this.sortBench();
             } catch (error) { console.error(error); }
+        },
+        matchesBenchFilter(element) {
+            if (this.benchSearch.trim() !== '') {
+                const name = (element.player?.user?.name || '').toLowerCase();
+                if (!name.includes(this.benchSearch.toLowerCase())) return false;
+            }
+            if (this.benchRegion !== 'ALL') {
+                if (element.player?.detailed_stats?.region_name !== this.benchRegion) return false;
+            }
+            if (this.benchFilter === 'UPCOMING') {
+                if (!element.player?.detailed_stats?.has_upcoming_event) return false;
+            } else if (this.benchFilter === 'FUSION') {
+                if (this.getCopiesCount(element.fantasy_real_player_id, element.level_multiplier) < 3) return false;
+            }
+            return true;
+        },
+        sortBench() {
+            const getPrice = (el) => el.player?.detailed_stats?.dynamic_price || el.buy_price || 0;
+            this.banquillo.sort((a, b) => {
+                if (this.benchSort === 'price_desc') return getPrice(b) - getPrice(a);
+                if (this.benchSort === 'price_asc') return getPrice(a) - getPrice(b);
+                if (this.benchSort === 'mult_desc') return this.getTotalMultiplier(b) - this.getTotalMultiplier(a);
+                if (this.benchSort === 'name_asc') return (a.player?.user?.name || '').localeCompare(b.player?.user?.name || '');
+                return 0;
+            });
         },
         async loadMarket() {
             try {
@@ -899,7 +999,9 @@ export default {
             return duration;
         },
         async openPack(type, amount) {
-            const cost = (type === 'premium' ? 150 : 50) * amount;
+            let cost = 40;
+            if (type === 'premium') cost = (amount === 10) ? 850 : (100 * amount);
+            else cost = (amount === 10) ? 350 : (40 * amount);
             if (this.wallet.gems < cost) return this.showToast(`Necesitas ${cost} 💎`, 'error');
             this.isOpeningPack = true;
             try {
@@ -938,20 +1040,31 @@ export default {
         closeGachaModal() { this.gachaResults = []; },
 
         // --- SISTEMA GACHA (OBJETOS RPG) ---
-        async openItemGacha(currency) {
-            if (currency === 'coins' && this.wallet.coins < 150) return this.showToast('Necesitas 150 ⟠', 'error');
-            if (currency === 'gems' && this.wallet.gems < 50) return this.showToast('Necesitas 50 💎', 'error');
+        async openItemGacha(currency, amount = 1) {
+            const costCoins = amount === 5 ? 900 : 200;
+            const costGems = amount === 5 ? 110 : 25;
+            if (currency === 'coins' && this.wallet.coins < costCoins) return this.showToast(`Necesitas ${costCoins} ⟠`, 'error');
+            if (currency === 'gems' && this.wallet.gems < costGems) return this.showToast(`Necesitas ${costGems} 💎`, 'error');
 
             this.isOpeningItem = true;
             try {
-                const response = await axios.post('/api/open-item-pack', { currency: currency });
-                const item = response.data.item;
+                const response = await axios.post('/api/open-item-pack', { currency: currency, amount: amount });
+                const items = response.data.items || (response.data.item ? [response.data.item] : []);
+                let best = 'COMÚN';
+                items.forEach(it => {
+                    if (it.rarity === 'ÉPICO') best = 'ÉPICO';
+                    else if (it.rarity === 'RARO' && best !== 'ÉPICO') best = 'RARO';
+                });
                 setTimeout(() => {
                     this.isOpeningItem = false;
-                    if (item && (item.rarity === 'ÉPICO' || item.rarity === 'RARO')) {
-                        this.triggerEpicFlash(item.rarity);
+                    if (best === 'ÉPICO' || best === 'RARO') {
+                        this.triggerEpicFlash(best);
                     }
-                    this.showToast(`¡${item.rarity}: ${item.name} (x${item.stat_multiplier})!`, 'success');
+                    if (items.length > 1) {
+                        this.supplyResults = items;
+                    } else if (items[0]) {
+                        this.showToast(`¡${items[0].rarity}: ${items[0].name} (x${items[0].stat_multiplier})!`, 'success');
+                    }
                     this.loadTeam();
                 }, 550);
             } catch (error) {
@@ -1179,7 +1292,7 @@ export default {
 .fantasy-app-container { background-color: #0b0c10; color: #c5c6c7; min-height: 100vh; padding: 20px 15px 100px 15px; font-family: 'Rajdhani', sans-serif; max-width: 600px; margin: 0 auto; position: relative; overflow-x: hidden; box-sizing: border-box; }
 
 /* TOAST NOTIFICATIONS */
-.cyber-toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 12px 20px; background: rgba(18, 20, 26, 0.95); border: 1px solid #333; border-radius: 8px; font-family: 'Share Tech Mono'; font-size: 0.9rem; z-index: 5000; box-shadow: 0 10px 25px rgba(0,0,0,0.8); display: flex; align-items: center; gap: 10px; color: #fff; min-width: 250px; text-align: center; }
+.cyber-toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); padding: 12px 18px; background: rgba(18, 20, 26, 0.95); border: 1px solid #333; border-radius: 8px; font-family: 'Share Tech Mono'; font-size: 0.85rem; z-index: 5000; box-shadow: 0 10px 25px rgba(0,0,0,0.8); display: flex; align-items: center; gap: 10px; color: #fff; min-width: 240px; max-width: 90vw; box-sizing: border-box; text-align: center; }
 .cyber-toast.success { border-bottom: 3px solid #00ffcc; }
 .cyber-toast.error { border-bottom: 3px solid #ff0055; }
 .cyber-toast.info { border-bottom: 3px solid #66fcf1; }
@@ -1239,20 +1352,20 @@ export default {
 .slot-empty p { font-size: 0.6rem; margin: 0; }
 .equipped-item-info { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .item-dot { width: 6px; height: 6px; border-radius: 50%; margin-bottom: 3px; }
-.item-name-mini { font-size: 0.65rem; color: #fff; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100px; }
+.item-name-mini { font-size: 0.64rem; color: #fff; font-weight: bold; width: 100%; line-height: 1.15; white-space: normal; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .item-mult-mini { font-size: 0.6rem; color: #66fcf1; font-family: 'Share Tech Mono'; }
 .inventory-selector-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #0b0c10; z-index: 50; border-radius: 12px; display: flex; flex-direction: column; }
-.inventory-content { padding: 15px; display: flex; flex-direction: column; height: 100%; }
+.inventory-content { padding: 15px; display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 .inv-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
 .inv-header h3 { font-size: 1rem; color: #66fcf1; margin: 0; }
 .inv-list { overflow-y: auto; flex-grow: 1; display: flex; flex-direction: column; gap: 8px; }
-.inv-item { background: #12141a; padding: 10px; border-radius: 4px; border-left: 3px solid #333; display: flex; justify-content: space-between; cursor: pointer; }
+.inv-item { background: #12141a; padding: 10px; border-radius: 4px; border-left: 3px solid #333; display: flex; justify-content: space-between; gap: 8px; cursor: pointer; }
 .inv-item.none { border-left-color: #ff0055; color: #ff0055; font-size: 0.8rem; }
 
-.market-filters { background: #12141a; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px; border: 1px solid #1f2833; }
-.cyber-input { background: #0b0c10; border: 1px solid #45a29e; color: #fff; padding: 8px; border-radius: 4px; font-family: 'Share Tech Mono'; }
-.filter-row { display: flex; gap: 8px; }
-.cyber-select { flex: 1; background: #0b0c10; color: #fff; border: 1px solid #333; padding: 5px; border-radius: 4px; }
+.market-filters { background: #12141a; padding: 12px; border-radius: 8px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; border: 1px solid #1f2833; box-sizing: border-box; }
+.cyber-input { width: 100%; box-sizing: border-box; background: #0b0c10; border: 1px solid #45a29e; color: #fff; padding: 8px; border-radius: 4px; font-family: 'Share Tech Mono'; }
+.filter-row { display: flex; gap: 8px; min-width: 0; }
+.cyber-select { flex: 1; min-width: 0; width: 100%; background: #0b0c10; color: #fff; border: 1px solid #333; padding: 6px; border-radius: 4px; font-size: 0.78rem; text-overflow: ellipsis; }
 .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; height: 75px; display: flex; justify-content: space-around; align-items: center; background: #0b0c10; border-top: 1px solid #1f2833; z-index: 100; padding: 0 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom)); box-sizing: border-box; }
 .bottom-nav button { flex: 1; background: none; border: none; color: #45a29e; font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; transition: 0.3s; }
 .bottom-nav button.active { color: #66fcf1; text-shadow: 0 0 8px rgba(102, 252, 241, 0.5); }
@@ -1261,8 +1374,8 @@ export default {
 .nav-center-btn.active { border-color: #66fcf1; color: #66fcf1; box-shadow: 0 0 20px rgba(102, 252, 241, 0.4); }
 .action-bar { position: fixed; bottom: 85px; left: 0; width: 100%; padding: 0 15px; z-index: 90; box-sizing: border-box; }
 .cyber-btn-save { width: 100%; background: #66fcf1; color: #000; border: none; padding: 12px; font-weight: 700; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); cursor: pointer;}
-.cyber-modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; }
-.cyber-modal-content { background: #12141a; border: 1px solid #1f2833; border-top: 4px solid #fff; border-radius: 12px; padding: 25px; width: 100%; max-width: 400px; position: relative;}
+.cyber-modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); backdrop-filter: blur(8px); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 12px; box-sizing: border-box; }
+.cyber-modal-content { background: #12141a; border: 1px solid #1f2833; border-top: 4px solid #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 420px; max-height: 86vh; overflow-y: auto; box-sizing: border-box; position: relative; }
 .close-modal-btn { position: absolute; top: 15px; right: 15px; background: transparent !important; border: none !important; color: #c5c6c7; font-size: 1.5rem; font-family: 'Share Tech Mono', monospace; cursor: pointer; transition: 0.2s; padding: 0; z-index: 10; }
 .modal-header { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-bottom: 10px; margin-top: 10px; }
 .modal-header h2 { margin: 0; font-size: 1.8rem; text-transform: uppercase; word-break: break-word; text-align: center; line-height: 1.1; }
@@ -1271,7 +1384,21 @@ export default {
 .modal-action-btn { padding: 8px 12px; border-radius: 4px; border: none; font-weight: 700; cursor: pointer; }
 .modal-action-btn.buy { background: #66fcf1; color: #000; }
 .modal-action-btn.sell { background: none; border: 1px solid #ff0055; color: #ff0055; }
-.pack-box { background: #12141a; border: 1px solid #1f2833; padding: 20px; border-radius: 8px; width: 80%; max-width: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.pack-box { background: #12141a; border: 1px solid #1f2833; padding: 18px; border-radius: 12px; width: 100%; max-width: 360px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+.pack-tier-pill { font-family: 'Share Tech Mono', monospace; font-size: 0.65rem; font-weight: bold; padding: 4px 10px; border: 1px solid; border-radius: 20px; margin-bottom: 10px; letter-spacing: 0.5px; }
+.epic-pack-standard { border: 1px solid #e0129a; background: linear-gradient(160deg, #210718 0%, #100914 100%); box-shadow: 0 0 24px rgba(224, 18, 154, 0.25); }
+.epic-pack-premium { border: 2px solid #f2a900; background: linear-gradient(160deg, #2b1e04 0%, #120d04 100%); box-shadow: 0 0 30px rgba(242, 169, 0, 0.35), inset 0 0 20px rgba(242, 169, 0, 0.15); }
+.epic-pack-supply { border: 1px solid #45a29e; background: linear-gradient(160deg, #071e22 0%, #0b0c10 100%); box-shadow: 0 0 22px rgba(102, 252, 241, 0.18); }
+.cube-float { animation: cubeFloat 2.8s ease-in-out infinite; }
+@keyframes cubeFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-6px); } }
+
+@media (max-width: 420px) {
+    .fantasy-app-container { padding: 14px 10px 100px 10px; }
+    .cyber-zone { padding: 12px 10px; }
+    .drag-grid { gap: 7px; }
+    .filter-row { flex-wrap: wrap; }
+    .cyber-select { flex: 1 1 45%; font-size: 0.75rem; }
+}
 .premium-pack { border-color: #f2a900; box-shadow: inset 0 0 15px rgba(242, 169, 0, 0.2); }
 .premium-btn { background: #f2a900 !important; color: #0b0c10 !important; box-shadow: 0 5px 15px rgba(242, 169, 0, 0.3) !important; }
 .gacha-btn { background: #e0129a; color: #fff; border:none; padding:8px; border-radius:4px; font-weight:bold; cursor:pointer; width: 100%; transition: 0.2s;}

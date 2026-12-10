@@ -2,9 +2,14 @@
 
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HubController;
+use App\Http\Controllers\Rpg\RpgAdminController;
+use App\Http\Controllers\Rpg\RpgController;
+use App\Http\Controllers\Rpg\RpgProfileController;
 use App\Http\Controllers\TournamentEngineController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+
+$dominio = env('APP_DOMAIN', 'sbbl.es');
 
 /*
 |--------------------------------------------------------------------------
@@ -130,4 +135,80 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::get('/eventos/{event}', [EventController::class, 'showAPI']);
     Route::put('/eventos/{event}', [EventController::class, 'updateAPI']);
     Route::delete('/eventos/{event}', [EventController::class, 'destroyAPI']);
+});
+
+/*
+|--------------------------------------------------------------------------
+| 3. SUBDOMINIO: SBBL RPG (rpg.sbbl.es)
+|--------------------------------------------------------------------------
+*/
+Route::domain('rpg.' . $dominio)->group(function () {
+    // Portada pública y Ranking de Exploradores
+    Route::get('/', [RpgController::class, 'landing'])->name('rpg.index');
+    Route::get('/home', fn () => redirect()->route('rpg.index'));
+    Route::get('/api/explorers-ranking', [RpgProfileController::class, 'getExplorersRanking'])->name('rpg.api.ranking');
+
+    // Rutas protegidas para jugar, configuración, creador de avatar y progreso
+    Route::middleware('auth')->group(function () {
+        Route::get('/jugar', [RpgController::class, 'play'])->name('rpg.play');
+        Route::post('/guardar', [RpgController::class, 'saveProgress'])->name('rpg.save');
+
+        // API interna del RPG
+        Route::prefix('api')->group(function () {
+            Route::get('/state', [RpgController::class, 'getState'])->name('rpg.api.state');
+            Route::post('/save', [RpgController::class, 'saveProgress'])->name('rpg.api.save');
+            Route::get('/settings', [RpgProfileController::class, 'getSettings'])->name('rpg.api.settings.show');
+            Route::post('/settings', [RpgProfileController::class, 'updateSettings'])->name('rpg.api.settings.update');
+            Route::post('/avatar', [RpgProfileController::class, 'updateAvatar'])->name('rpg.api.avatar.update');
+            Route::get('/draft-candidates', [RpgProfileController::class, 'getDraftCandidates'])->name('rpg.api.draft-candidates');
+            Route::post('/new-game', [RpgProfileController::class, 'startNewGame'])->name('rpg.api.new-game');
+            Route::get('/featured-bladers', [RpgController::class, 'getFeaturedBladers'])->name('rpg.api.featured-bladers');
+            Route::get('/roamers', [RpgController::class, 'getMapRoamers'])->name('rpg.api.roamers');
+            Route::get('/bounties', [RpgController::class, 'getDailyBounties'])->name('rpg.api.bounties');
+            Route::post('/bounties/challenge', [RpgController::class, 'challengeBounty'])->name('rpg.api.bounties.challenge');
+            Route::post('/map-transition', [RpgController::class, 'transitionMap'])->name('rpg.api.map.transition');
+            Route::post('/encounter', [RpgController::class, 'generateEncounter'])->name('rpg.api.encounter');
+            Route::post('/encounter/challenge', [RpgController::class, 'challengeSpecific'])->name('rpg.api.encounter.challenge');
+            Route::post('/tournament-bracket', [RpgController::class, 'generateTournamentBracket'])->name('rpg.api.tournament-bracket');
+            Route::get('/rpg/battle/active', [RpgController::class, 'getActiveBattle'])->name('rpg.api.battle.active');
+            Route::post('/rpg/battle/start', [RpgController::class, 'startTurnBattle'])->name('rpg.api.battle.start');
+            Route::post('/rpg/battle/auto', [RpgController::class, 'autoResolveBattle'])->name('rpg.api.battle.auto');
+            Route::post('/rpg/battle/{id}/round', [RpgController::class, 'playBattleRound'])->whereNumber('id')->name('rpg.api.battle.round');
+            Route::post('/rpg/battle/{id}/auto', [RpgController::class, 'autoFinishBattle'])->whereNumber('id')->name('rpg.api.battle.auto-finish');
+            Route::post('/recruit/attempt', [RpgController::class, 'attemptRecruit'])->name('rpg.api.recruit.attempt');
+            Route::get('/shop/catalog', [RpgController::class, 'getShopCatalog'])->name('rpg.api.shop.catalog');
+            Route::post('/shop/buy', [RpgController::class, 'buyShopItem'])->name('rpg.api.shop.buy');
+            Route::post('/workshop/upgrade', [RpgController::class, 'upgradeInventoryPart'])->name('rpg.api.workshop.upgrade');
+            Route::post('/workshop/repair', [RpgController::class, 'repairTeam'])->name('rpg.api.workshop.repair');
+            Route::post('/team/update', [RpgController::class, 'updateTeam'])->name('rpg.api.team.update');
+
+            // Endgame: Modo Nacional (Libre vs España + Draft por Presupuesto de Puntos)
+            Route::get('/national/status', [RpgController::class, 'getNationalStatus'])->name('rpg.api.national.status');
+            Route::post('/national/free-encounter', [RpgController::class, 'generateNationalFreeEncounter'])->name('rpg.api.national.free');
+            Route::post('/national/draft/start', [RpgController::class, 'startNationalDraftBattle'])->name('rpg.api.national.draft.start');
+            Route::post('/national/draft/auto', [RpgController::class, 'autoNationalDraftBattle'])->name('rpg.api.national.draft.auto');
+        });
+    });
+});
+
+/*
+|--------------------------------------------------------------------------
+| 4. ADMINISTRACIÓN DEL MÓDULO RPG (/admin/rpg)
+|--------------------------------------------------------------------------
+*/
+Route::middleware(['auth', 'admin'])->prefix('admin/rpg')->name('admin.rpg.')->group(function () {
+    Route::get('/', [RpgAdminController::class, 'index'])->name('index');
+    Route::get('/settings', [RpgAdminController::class, 'getSettings'])->name('settings.index');
+    Route::put('/settings', [RpgAdminController::class, 'updateSettings'])->name('settings.update');
+    Route::get('/users/search', [RpgAdminController::class, 'searchUsers'])->name('users.search');
+
+    Route::get('/featured-bladers', [RpgAdminController::class, 'indexFeaturedBladers'])->name('featured.index');
+    Route::post('/featured-bladers', [RpgAdminController::class, 'storeFeaturedBlader'])->name('featured.store');
+    Route::put('/featured-bladers/{blader}', [RpgAdminController::class, 'updateFeaturedBlader'])->name('featured.update');
+    Route::delete('/featured-bladers/{blader}', [RpgAdminController::class, 'destroyFeaturedBlader'])->name('featured.destroy');
+
+    Route::post('/cache/clear', [RpgAdminController::class, 'clearCache'])->name('cache.clear');
+    Route::put('/profiles/{profile}', [RpgAdminController::class, 'updatePlayerProfile'])->name('profiles.update');
+    Route::post('/parts/sync', [RpgAdminController::class, 'syncOfficialParts'])->name('parts.sync');
+    Route::put('/parts/{part}', [RpgAdminController::class, 'updatePartConfig'])->name('parts.update');
 });
