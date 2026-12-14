@@ -302,12 +302,64 @@
         background-size: 24px 24px;
         position: relative;
     }
+
+    /* ── SELECT2 DARK COMPETITIVE THEME (STATS & BEY-LAB) ── */
+    .select2-container { width: 100% !important; }
+    .select2-container--default .select2-selection--single {
+        background-color: #030712 !important;
+        border: 1px solid #475569 !important;
+        border-radius: 0.25rem !important;
+        height: 34px !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__rendered {
+        color: #f8fafc !important;
+        font-size: 0.85rem !important;
+        line-height: 32px !important;
+        padding-left: 10px !important;
+        padding-right: 26px !important;
+    }
+    .select2-container--default .select2-selection--single .select2-selection__arrow {
+        height: 32px !important;
+    }
+    .select2-container--default.select2-container--open .select2-selection--single {
+        border-color: var(--sbbl-gold) !important;
+    }
+    .select2-dropdown {
+        background-color: #0b0f19 !important;
+        border: 1px solid var(--sbbl-gold) !important;
+        color: #f8fafc !important;
+        z-index: 1300 !important;
+    }
+    .select2-container--default .select2-search--dropdown .select2-search__field {
+        background-color: #030712 !important;
+        border: 1px solid #475569 !important;
+        color: #fff !important;
+        padding: 6px 10px !important;
+        font-size: 0.85rem !important;
+    }
+    .select2-container--default .select2-results__option {
+        color: #e2e8f0 !important;
+        font-size: 0.85rem !important;
+        padding: 6px 10px !important;
+    }
+    .select2-container--default .select2-results__option--highlighted[aria-selected] {
+        background-color: #ffc107 !important;
+        color: #000 !important;
+        font-weight: 700 !important;
+    }
+    .select2-container--default .select2-results__option[aria-selected=true] {
+        background-color: #1e293b !important;
+        color: #38bdf8 !important;
+    }
 </style>
 @endsection
 
 @section('content')
 @php
-    $activeTabInitial = request('vista', 'combos');
+    $rawTab = request('vista', request('tab', 'combos'));
+    $activeTabInitial = $rawTab === 'telemetry' ? 'torneos' : $rawTab;
 @endphp
 
 <div class="container-fluid px-3 px-xl-4 py-3 mb-5">
@@ -357,6 +409,18 @@
                     <div class="sidebar-section-title">
                         <span>FILTRAR POR PIEZAS</span>
                         <a href="{{ route('stats.index') }}" class="text-info text-decoration-none small">Limpiar</a>
+                    </div>
+
+                    <div class="mb-2">
+                        <label class="filter-label">Perfil NAP (Combos Curiosos)</label>
+                        <select name="nap_profile" class="form-select mb-2" onchange="this.form.submit()">
+                            <option value="">Todos los perfiles</option>
+                            <option value="dominante" {{ ($napProfile ?? '') === 'dominante' ? 'selected' : '' }}>Dominante (Of. alto / Def. bajo)</option>
+                            <option value="glass_cannon" {{ ($napProfile ?? '') === 'glass_cannon' ? 'selected' : '' }}>Cañón de Cristal (Of. alto / Def. alto)</option>
+                            <option value="muro" {{ ($napProfile ?? '') === 'muro' ? 'selected' : '' }}>Muro / Control (Def. muy bajo)</option>
+                            <option value="equilibrado" {{ ($napProfile ?? '') === 'equilibrado' ? 'selected' : '' }}>Equilibrado</option>
+                            <option value="inestable" {{ ($napProfile ?? '') === 'inestable' ? 'selected' : '' }}>En Rojo (NAP &lt; 0)</option>
+                        </select>
                     </div>
 
                     <div class="mb-2">
@@ -538,15 +602,15 @@
                                         # / CONFIGURACIÓN DEL COMBO
                                     </a>
                                 </th>
-                                <th class="text-center" style="min-width: 140px;">
-                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'sort' => 'meta_score', 'order' => ($sort == 'meta_score' && $order == 'desc') ? 'asc' : 'desc'])) }}"
-                                       class="{{ $sort == 'meta_score' ? 'active-sort' : '' }}">
+                                <th class="text-center" style="min-width: 130px;">
+                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'page' => 1, 'sort' => 'elo_score', 'order' => ($sort == 'elo_score' && $order == 'desc') ? 'asc' : 'desc'])) }}"
+                                       class="{{ $sort == 'elo_score' ? 'active-sort' : '' }}">
                                         META SCORE
                                     </a>
-                                    <button type="button" class="help-badge-btn" onclick="abrirInfoModal('META SCORE (RANKING PONDERADO)', 'Combina el porcentaje de victorias con el volumen de partidas jugadas para que los combos más probados y consistentes en torneos se sitúen por delante de combos con pocas partidas.')">?</button>
+                                    <button type="button" class="help-badge-btn" onclick="abrirInfoModal('META SCORE (PUNTUACIÓN 0-100)', 'Puntuación ajustada por la fuerza del rival y ponderada por los puntos del final (Spin 1, Over/Burst 2, Xtreme 3), con suavizado por piezas (k=20). 50 es el rendimiento medio; ganar a rivales fuertes con finales altos sube más la puntuación.')">?</button>
                                 </th>
                                 <th class="text-center" style="min-width: 170px;">
-                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'sort' => 'percentage_victories', 'order' => ($sort == 'percentage_victories' && $order == 'desc') ? 'asc' : 'desc'])) }}"
+                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'page' => 1, 'sort' => 'percentage_victories', 'order' => ($sort == 'percentage_victories' && $order == 'desc') ? 'asc' : 'desc'])) }}"
                                        class="{{ $sort == 'percentage_victories' ? 'active-sort' : '' }}">
                                         WINRATE REAL
                                     </a>
@@ -556,16 +620,17 @@
                                     <button type="button" class="help-badge-btn" onclick="abrirInfoModal('DISTRIBUCIÓN DE FINALES', 'Desglose de victorias por tipo de final: Spin (1 pt, verde), Over (2 pts, azul), Burst (2 pts, amarillo) y Xtreme (3 pts, fucsia).')">?</button>
                                 </th>
                                 <th class="text-center">
-                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'sort' => 'total_partidas', 'order' => ($sort == 'total_partidas' && $order == 'desc') ? 'asc' : 'desc'])) }}"
+                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'page' => 1, 'sort' => 'total_partidas', 'order' => ($sort == 'total_partidas' && $order == 'desc') ? 'asc' : 'desc'])) }}"
                                        class="{{ $sort == 'total_partidas' ? 'active-sort' : '' }}">
                                         BATALLAS
                                     </a>
                                 </th>
-                                <th class="text-center">
-                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'sort' => 'puntos_ganados_por_combate', 'order' => ($sort == 'puntos_ganados_por_combate' && $order == 'desc') ? 'asc' : 'desc'])) }}"
-                                       class="{{ $sort == 'puntos_ganados_por_combate' ? 'active-sort' : '' }}">
-                                        DAÑO (1-3)
+                                <th class="text-center" style="min-width: 155px;">
+                                    <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'page' => 1, 'sort' => 'nap_neto', 'order' => ($sort == 'nap_neto' && $order == 'desc') ? 'asc' : 'desc'])) }}"
+                                       class="{{ $sort == 'nap_neto' ? 'active-sort' : '' }}">
+                                        NAP (OF / DEF)
                                     </a>
+                                    <button type="button" class="help-badge-btn" onclick="abrirInfoModal('NAP NETO, OFENSIVO Y DEFENSIVO', 'NAP Neto = (Puntos ganados − Puntos concedidos) / Batallas.\n\n• NAP Ofensivo (+): puntos esperados a favor por lanzamiento.\n• NAP Defensivo (−): puntos esperados concedidos por lanzamiento.\n\nSeparar ambas mitades permite distinguir Muros (conceden poco) de Cañones de Cristal (anotan y conceden mucho).')">?</button>
                                 </th>
                                 <th class="text-end pe-3">ACCIONES</th>
                             </tr>
@@ -595,13 +660,22 @@
                                 @endphp
 
                                 <tr>
+                                    @php
+                                        $rankNum = (($combosPagination['from'] ?? 1) - 1) + $index + 1;
+                                        $perfilNap = $stat->perfil_nap ?? ['label' => 'EQUILIBRADO', 'color' => 'secondary'];
+                                        $napNetVal = (float) ($stat->nap_neto ?? 0);
+                                        $napOffVal = (float) ($stat->nap_ofensivo ?? 0);
+                                        $napDefVal = (float) ($stat->nap_defensivo ?? 0);
+                                        $eloVal    = (float) ($stat->elo_score ?? 50.0);
+                                    @endphp
                                     <td class="py-3 ps-3 border-0">
                                         <div class="d-flex align-items-center gap-2.5">
-                                            <span class="font-Oswald fs-4 {{ $index < 3 ? 'text-warning' : 'text-secondary' }}" style="min-width: 34px;">#{{ $index + 1 }}</span>
+                                            <span class="font-Oswald fs-4 {{ $rankNum <= 3 ? 'text-warning' : 'text-secondary' }}" style="min-width: 38px;">#{{ $rankNum }}</span>
                                             <div>
                                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                                     <span class="combo-name">{{ $stat->blade }}</span>
                                                     <span class="badge bg-black border border-secondary text-secondary" style="font-size: 0.62rem;">{{ $stat->estilo_combate }}</span>
+                                                    <span class="badge bg-{{ $perfilNap['color'] }} bg-opacity-25 text-{{ $perfilNap['color'] }} border border-{{ $perfilNap['color'] }}" style="font-size: 0.60rem;">{{ $perfilNap['label'] }}</span>
                                                 </div>
                                                 <div class="combo-parts-line">
                                                     {!! implode(' <span class="text-warning mx-1">·</span> ', array_map('e', $partesSecundarias)) !!}
@@ -611,7 +685,7 @@
                                     </td>
 
                                     <td class="text-center border-0">
-                                        <span class="eficiencia-badge">{{ number_format($stat->meta_score, 1) }}</span>
+                                        <span class="eficiencia-badge">{{ number_format($eloVal, 1) }}</span>
                                     </td>
 
                                     <td class="border-0 px-2">
@@ -644,12 +718,16 @@
                                     </td>
 
                                     <td class="text-center border-0">
-                                        <span class="badge bg-success bg-opacity-25 text-success border border-success font-Oswald me-1">
-                                            +{{ number_format($stat->puntos_ganados_por_combate, 2) }}
-                                        </span>
-                                        <span class="badge bg-danger bg-opacity-25 text-danger border border-danger font-Oswald">
-                                            -{{ number_format($stat->puntos_perdidos_por_combate, 2) }}
-                                        </span>
+                                        <div class="mb-1">
+                                            <span class="badge {{ $napNetVal >= 0 ? 'bg-info bg-opacity-25 text-info border-info' : 'bg-danger bg-opacity-25 text-danger border-danger' }} border font-Oswald fs-6">
+                                                {{ $napNetVal >= 0 ? '+' : '' }}{{ number_format($napNetVal, 2) }} NAP
+                                            </span>
+                                        </div>
+                                        <div style="font-size: 0.7rem;">
+                                            <span class="text-success fw-bold" title="NAP Ofensivo (pts ganados / batalla)">Of +{{ number_format($napOffVal, 2) }}</span>
+                                            <span class="text-secondary mx-1">·</span>
+                                            <span class="text-danger fw-bold" title="NAP Defensivo (pts concedidos / batalla)">Def -{{ number_format($napDefVal, 2) }}</span>
+                                        </div>
                                     </td>
 
                                     <td class="text-end pe-3 border-0">
@@ -686,30 +764,26 @@
                                                             </button>
                                                         </div>
                                                         <div class="row g-2 text-center font-Oswald">
-                                                            <div class="col-6">
-                                                                <div class="bg-dark border border-secondary p-2">
-                                                                    <div class="small text-secondary">SPIN (1 PT)</div>
-                                                                    <div class="fs-5"><span class="text-success">{{ $stat->spin_wins }}W</span> / <span class="text-danger">{{ $stat->spin_losses }}L</span></div>
+                                                            @foreach([
+                                                                ['SPIN (1 PT)',   $stat->spin_wins,   $stat->spin_losses],
+                                                                ['OVER (2 PTS)',  $stat->over_wins,   $stat->over_losses],
+                                                                ['BURST (2 PTS)', $stat->burst_wins,  $stat->burst_losses],
+                                                                ['XTREME (3 PTS)',$stat->xtreme_wins, $stat->xtreme_losses],
+                                                            ] as [$fTitle, $fW, $fL])
+                                                                @php
+                                                                    $fTot = (int)$fW + (int)$fL;
+                                                                    $fPct = $fTot > 0 ? round(((int)$fW / $fTot) * 100, 1) : null;
+                                                                @endphp
+                                                                <div class="col-6">
+                                                                    <div class="bg-dark border border-secondary p-2">
+                                                                        <div class="small text-secondary">{{ $fTitle }}</div>
+                                                                        <div class="fs-5 {{ $fPct === null ? 'text-secondary' : ($fPct >= 50 ? 'text-success' : 'text-danger') }}">
+                                                                            {{ $fPct !== null ? $fPct . '%' : '--' }}
+                                                                        </div>
+                                                                        <div class="small"><span class="text-success">{{ $fW }}W</span> / <span class="text-danger">{{ $fL }}L</span></div>
+                                                                    </div>
                                                                 </div>
-                                                            </div>
-                                                            <div class="col-6">
-                                                                <div class="bg-dark border border-secondary p-2">
-                                                                    <div class="small text-secondary">OVER (2 PTS)</div>
-                                                                    <div class="fs-5"><span class="text-success">{{ $stat->over_wins }}W</span> / <span class="text-danger">{{ $stat->over_losses }}L</span></div>
-                                                                </div>
-                                                            </div>
-                                                            <div class="col-6">
-                                                                <div class="bg-dark border border-secondary p-2">
-                                                                    <div class="small text-secondary">BURST (2 PTS)</div>
-                                                                    <div class="fs-5"><span class="text-success">{{ $stat->burst_wins }}W</span> / <span class="text-danger">{{ $stat->burst_losses }}L</span></div>
-                                                                </div>
-                                                            </div>
-                                                            <div class="col-6">
-                                                                <div class="bg-dark border border-secondary p-2">
-                                                                    <div class="small text-secondary">XTREME (3 PTS)</div>
-                                                                    <div class="fs-5"><span class="text-success">{{ $stat->xtreme_wins }}W</span> / <span class="text-danger">{{ $stat->xtreme_losses }}L</span></div>
-                                                                </div>
-                                                            </div>
+                                                            @endforeach
                                                         </div>
                                                     </div>
 
@@ -755,6 +829,26 @@
                         </tbody>
                     </table>
                 </div>
+
+                @if(($combosPagination['total_pages'] ?? 1) > 1)
+                    <div class="d-flex flex-wrap justify-content-between align-items-center bg-black border border-secondary p-3 mt-3 gap-2">
+                        <div class="small text-secondary font-Oswald">
+                            MOSTRANDO <strong class="text-warning">{{ $combosPagination['from'] }} - {{ $combosPagination['to'] }}</strong> DE <strong class="text-white">{{ $combosPagination['total'] }}</strong> COMBOS
+                        </div>
+                        <div class="d-flex flex-wrap gap-1">
+                            @for($p = 1; $p <= $combosPagination['total_pages']; $p++)
+                                @php
+                                    $pFrom = (($p - 1) * $combosPagination['per_page']) + 1;
+                                    $pTo = min($combosPagination['total'], $p * $combosPagination['per_page']);
+                                @endphp
+                                <a href="{{ route('stats.index', array_merge(request()->query(), ['vista' => 'combos', 'page' => $p])) }}"
+                                   class="btn btn-sm font-Oswald {{ $p === $combosPagination['page'] ? 'btn-warning text-dark fw-bold' : 'btn-outline-secondary text-light' }}">
+                                    {{ $pFrom }}-{{ $pTo }}
+                                </a>
+                            @endfor
+                        </div>
+                    </div>
+                @endif
             </div>
 
             {{-- ====================================================================
@@ -765,7 +859,7 @@
                     <div>
                         <h4 class="font-Oswald text-warning m-0">
                             TIER LIST DE PIEZAS EN EL META (7 NIVELES)
-                            <button type="button" class="help-badge-btn" onclick="abrirInfoModal('¿CÓMO SE CALCULA LA TIER LIST DE 7 NIVELES?', 'Cada pieza se clasifica según su Meta Score (Winrate ponderado por volumen de uso en torneos oficiales):\n\n• TIER SS (Top 6%): Dominante absoluto\n• TIER S (Top 16%): Meta Staple\n• TIER A+ (Top 30%): Alto Rendimiento\n• TIER A (Top 50%): Competitivo Sólido\n• TIER B (Top 72%): Viable / Situacional\n• TIER C (Top 88%): Nicho / Rogue\n• TIER D: Experimental.')">?</button>
+                            <button type="button" class="help-badge-btn" onclick="abrirInfoModal('¿CÓMO SE CALCULA LA TIER LIST DE 7 NIVELES?', 'Cada pieza se clasifica combinando su Meta Score ajustado por rival (0-100) y su NAP Neto ((Puntos ganados − Puntos concedidos) / Batallas), evitando favorecer estilos de 1 solo punto:\n\n• TIER SS (Top 6%): Dominante absoluto\n• TIER S (Top 16%): Meta Staple\n• TIER A+ (Top 30%): Alto Rendimiento\n• TIER A (Top 50%): Competitivo Sólido\n• TIER B (Top 72%): Viable / Situacional\n• TIER C (Top 88%): Nicho / Rogue\n• TIER D: Experimental.')">?</button>
                         </h4>
                     </div>
                     <div class="d-flex flex-wrap gap-1.5">
@@ -801,11 +895,25 @@
                                 </div>
                                 <div class="tier-items-col">
                                     @forelse($tierItems as $pItem)
+                                        @php
+                                            $pNapNet = (float) ($pItem->nap_neto ?? 0);
+                                            $pElo    = (float) ($pItem->elo_score ?? 50.0);
+                                        @endphp
                                         <div class="tier-part-card">
-                                            <div class="font-Oswald fs-5 text-white">{{ $pItem->part_name }}</div>
-                                            <div class="d-flex justify-content-between align-items-center gap-3 mt-1">
+                                            <div class="d-flex justify-content-between align-items-center gap-2">
+                                                <div class="font-Oswald fs-5 text-white">{{ $pItem->part_name }}</div>
+                                                <span class="badge bg-black border border-info text-info font-Oswald" title="Meta Score ajustado por rival (0-100)">META {{ number_format($pElo, 1) }}</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between align-items-center gap-2 mt-1">
+                                                <span class="badge {{ $pNapNet >= 0 ? 'bg-success bg-opacity-25 text-success border-success' : 'bg-danger bg-opacity-25 text-danger border-danger' }} border font-Oswald">
+                                                    {{ $pNapNet >= 0 ? '+' : '' }}{{ number_format($pNapNet, 2) }} NAP
+                                                </span>
                                                 <span class="badge bg-black border border-secondary text-warning font-Oswald">{{ $pItem->winrate }}% WR</span>
                                                 <span class="small text-secondary fw-bold">{{ $pItem->total_partidas }} comb.</span>
+                                            </div>
+                                            <div class="d-flex justify-content-between text-secondary mt-1" style="font-size:0.65rem;">
+                                                <span>Of <strong class="text-success">+{{ number_format((float)($pItem->nap_ofensivo ?? 0), 2) }}</strong></span>
+                                                <span>Def <strong class="text-danger">-{{ number_format((float)($pItem->nap_defensivo ?? 0), 2) }}</strong></span>
                                             </div>
                                         </div>
                                     @empty
@@ -919,6 +1027,67 @@
                                 </button>
                             @endif
                         </div>
+                    </div>
+
+                    {{-- ENFRENTAR BLADERS POR NOMBRE + PEGAR COMBOS COPIADOS --}}
+                    <div class="bg-black border border-secondary p-3 mb-4">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                            <span class="font-Oswald text-warning small"><i class="fas fa-user-friends me-1"></i> ENFRENTAR BLADERS POR NOMBRE (CARGA AUTOMÁTICA DE DECKS)</span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="button" onclick="pegarDesdePortapapelesLab('my')" class="btn btn-xs btn-outline-info font-Oswald py-0 px-2" style="font-size:0.75rem;">
+                                    <i class="fas fa-paste me-1"></i> PEGAR EN TU DECK
+                                </button>
+                                <button type="button" onclick="pegarDesdePortapapelesLab('rival')" class="btn btn-xs btn-outline-danger font-Oswald py-0 px-2" style="font-size:0.75rem;">
+                                    <i class="fas fa-paste me-1"></i> PEGAR EN RIVAL
+                                </button>
+                            </div>
+                        </div>
+                        @if(!empty($canAccessBeyLabPro))
+                            <div class="row g-2 align-items-end">
+                                <div class="col-md-4">
+                                    <label class="filter-label text-info">BLADER 01 (TU BANCO)</label>
+                                    <div class="d-flex gap-1">
+                                        <select id="lab_blader_p1" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                            <option value="">Buscar Blader 1...</option>
+                                            @foreach($playersList as $pl)
+                                                <option value="{{ $pl->id }}" {{ Auth::id() == $pl->id ? 'selected' : '' }}>{{ $pl->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <a id="lab_blader_p1_link" href="#" target="_blank" class="btn btn-sm btn-outline-info d-none" title="Ver ficha del Blader"><i class="fas fa-id-card"></i></a>
+                                    </div>
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="filter-label text-warning">ORIGEN DEL DECK</label>
+                                    <select id="lab_blader_source" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                        <option value="last">Último Deck registrado</option>
+                                        <option value="most_used">Deck más usado (S3)</option>
+                                        <option value="best_stats">Top 3 por Stats S3 (NAP)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="filter-label text-danger">BLADER 02 (RIVAL)</label>
+                                    <div class="d-flex gap-1">
+                                        <select id="lab_blader_p2" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                            <option value="">Buscar Blader 2...</option>
+                                            @foreach($playersList as $pl)
+                                                <option value="{{ $pl->id }}">{{ $pl->name }}</option>
+                                            @endforeach
+                                        </select>
+                                        <a id="lab_blader_p2_link" href="#" target="_blank" class="btn btn-sm btn-outline-danger d-none" title="Ver ficha del Blader"><i class="fas fa-id-card"></i></a>
+                                    </div>
+                                </div>
+                                <div class="col-md-1 d-grid">
+                                    <button type="button" onclick="cargarEnfrentamientoBladersLab()" class="btn btn-sm btn-warning text-dark fw-bold font-Oswald" title="Cargar ambos decks y analizar">
+                                        VS
+                                    </button>
+                                </div>
+                            </div>
+                        @else
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 small text-white-50">
+                                <span><i class="fas fa-lock text-warning me-1"></i> Cargar decks de cualquier Blader por nombre está reservado a suscriptores <strong class="text-info">Aura Plata+</strong>. También puedes pegar combos copiados desde cualquier perfil.</span>
+                                <a href="{{ route('planes.index') }}" class="btn btn-sm btn-outline-warning font-Oswald">DESBLOQUEAR AURA PLATA</a>
+                            </div>
+                        @endif
                     </div>
 
                     <div class="row g-4">
@@ -1104,11 +1273,23 @@
                  ==================================================================== --}}
             <div id="main-tab-torneos" class="{{ $activeTabInitial === 'torneos' ? '' : 'd-none' }}">
                 <div class="lab-card p-3 p-md-4 mb-4">
-                    <div class="border-bottom border-secondary pb-2 mb-3">
-                        <h4 class="font-Oswald text-warning m-0">TELEMETRÍA Y REPLAYS DE TORNEOS</h4>
-                        <p class="text-secondary small mb-0">
-                            Selecciona uno de los últimos torneos para ver su resumen global, inspeccionar el Deck de cualquier jugador, cargarlo en el Bey-Lab o ver el Replay lance por lance.
-                        </p>
+                    <div class="d-flex flex-wrap justify-content-between align-items-center border-bottom border-secondary pb-2 mb-3 gap-2">
+                        <div>
+                            <h4 class="font-Oswald text-warning m-0">TELEMETRÍA Y REPLAYS DE TORNEOS</h4>
+                            <p class="text-secondary small mb-0">
+                                Selecciona un mes o cualquiera de los torneos para ver su resumen global, inspeccionar Decks, cargarlos en Bey-Lab o ver el Replay lance por lance.
+                            </p>
+                        </div>
+                        @if(isset($torneosByMonth) && $torneosByMonth->count() > 0)
+                            <div style="min-width: 220px;">
+                                <select id="tourneyMonthFilter" class="form-select form-select-sm bg-black text-warning border-secondary font-Oswald" onchange="filtrarTorneosPorMes(this.value)">
+                                    <option value="all">TODOS LOS MESES ({{ $torneosStatsList->count() }})</option>
+                                    @foreach($torneosByMonth as $mKey => $mItems)
+                                        <option value="{{ $mKey }}">{{ mb_strtoupper($mItems->first()->month_label ?? $mKey) }} ({{ $mItems->count() }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                        @endif
                     </div>
 
                     <div class="d-flex gap-2 overflow-x-auto pb-2" id="tourneySelectorList">
@@ -1116,7 +1297,8 @@
                             <button type="button"
                                     onclick="cargarTelemetriaTorneo({{ $torneoItem->id }}, this)"
                                     id="btn-tourney-item-{{ $torneoItem->id }}"
-                                    class="tourney-pill-btn shrink-0 {{ $tIdx === 0 ? 'active' : '' }}">
+                                    data-month="{{ $torneoItem->month_key ?? '' }}"
+                                    class="tourney-pill-btn shrink-0 {{ ($initialEventId ? ((int)$initialEventId === (int)$torneoItem->id) : ($tIdx === 0)) ? 'active' : '' }}">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="badge bg-warning text-dark font-Oswald">{{ strtoupper($torneoItem->beys ?? 'EVENTO') }}</span>
                                     <span class="small text-info font-Oswald">{{ \Carbon\Carbon::parse($torneoItem->date)->format('d/m/Y') }}</span>
@@ -1308,11 +1490,13 @@
     window.SBBL_CONFIG = Object.assign(window.SBBL_CONFIG || {}, {
         csrfToken: @json(csrf_token()),
         activeTabInitial: @json($activeTabInitial),
+        initialEventId: @json($initialEventId ?? null),
         canAccessBeyLabPro: @json(!empty($canAccessBeyLabPro)),
         routes: {
             labAnalyze: @json(route('stats.lab.analyze')),
             comboTrend: @json(route('stats.combo.trend')),
             playerH2h: @json(route('stats.player.h2h')),
+            playerDecks: @json(route('stats.player.decks')),
             planes: @json(route('planes.index'))
         }
     });

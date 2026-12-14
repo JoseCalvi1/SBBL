@@ -34,13 +34,28 @@ class ProfileController extends Controller
     {
         $regionId = $request->input('region');
         $isFreeAgent = $request->input('free_agent');
+        $search = trim((string) $request->input('q', ''));
 
-        $bladersQuery = Profile::with(['user.activeSubscription.plan', 'region', 'trophies'])
+        $bladersQuery = Profile::select('profiles.*')
+            ->with(['user.activeSubscription.plan', 'region', 'trophies'])
             ->withCount('trophies')
             ->when($regionId, fn($query) => $query->where('profiles.region_id', $regionId))
             ->when(isset($isFreeAgent) && $isFreeAgent !== '', function($query) use ($isFreeAgent) {
                 $value = $isFreeAgent == '1' ? true : false;
                 $query->where('profiles.free_agent', $value);
+            })
+            ->when($search !== '', function ($query) use ($search) {
+                $like = '%' . $search . '%';
+                $query->where(function ($sub) use ($like) {
+                    $sub->whereHas('user', fn($uq) => $uq->where('name', 'LIKE', $like))
+                        ->orWhereExists(function ($tq) use ($like) {
+                            $tq->select(\DB::raw(1))
+                               ->from('team_user')
+                               ->join('teams', 'teams.id', '=', 'team_user.team_id')
+                               ->whereColumn('team_user.user_id', 'profiles.user_id')
+                               ->where('teams.name', 'LIKE', $like);
+                        });
+                });
             })
             ->where(function ($query) {
                 $query->where('profiles.points_x2', '<>', 0)
@@ -62,16 +77,16 @@ class ProfileController extends Controller
                 END, profiles.id ASC
             ");
 
-        // ❌ Detectamos si hay filtros
-        $hasFilter = $regionId || $isFreeAgent !== null;
+        // Detectamos si hay filtros
+        $hasFilter = $regionId || ($isFreeAgent !== null && $isFreeAgent !== '') || $search !== '';
 
         // Si hay filtros, traemos todos sin paginar
         $bladers = $hasFilter ? $bladersQuery->get() : $bladersQuery->paginate(100);
 
         $regiones = Region::all();
-        $equipo = Team::where('captain_id', Auth::user()->id)->first();
+        $equipo = Auth::check() ? Team::where('captain_id', Auth::id())->first() : null;
 
-        return view('profiles.index', compact('bladers', 'regiones', 'equipo'));
+        return view('profiles.index', compact('bladers', 'regiones', 'equipo', 'search'));
     }
 
     public function getFilterOptions()
@@ -1503,28 +1518,102 @@ public function showPublic($slug)
         );
     }
 
-    // --- COMBOS (tournament_results) ---
-    $topCombosRaw = \App\Models\TournamentResult::where('user_id', $userId)
-        ->select(
-            'blade', 'ratchet', 'bit',
-            \DB::raw('SUM(victorias) as total_victorias'),
-            \DB::raw('SUM(derrotas) as total_derrotas'),
-            \DB::raw('COUNT(*) as cantidad_usado')
-        )
-        ->groupBy('blade', 'ratchet', 'bit')
-        ->orderBy('cantidad_usado', 'desc')
-        ->take(5)
-        ->get();
+    // --- COMBOS DE LA SEASON ACTUAL (match_battles + stats reales) ---
+    $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
+    $topCombosRaw = \DB::select("
+        SELECT
+            blade,
+            CASE WHEN over_blade IS NULL OR over_blade = '' OR over_blade LIKE '%Selecciona%' THEN '' ELSE over_blade END as over_blade,
+            CASE WHEN assist_blade IS NULL OR assist_blade = '' OR assist_blade LIKE '%Selecciona%' THEN '' ELSE assist_blade END as assist_blade,
+            ratchet,
+            bit,
+            COUNT(*) as total_batallas,
+            SUM(is_win) as wins,
+            SUM(is_loss) as losses,
+            ROUND((SUM(is_win) / GREATEST(COUNT(*), 1)) * 100, 1) as win_rate,
+            ROUND(SUM(pts_won) / GREATEST(COUNT(*), 1), 2) as nap_ofensivo,
+            ROUND(SUM(pts_lost) / GREATEST(COUNT(*), 1), 2) as nap_defensivo,
+            ROUND((SUM(pts_won) - SUM(pts_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto,
+            SUM(spin_w) as spin_w, SUM(over_w) as over_w, SUM(burst_w) as burst_w, SUM(xtreme_w) as xtreme_w,
+            SUM(spin_l) as spin_l, SUM(over_l) as over_l, SUM(burst_l) as burst_l, SUM(xtreme_l) as xtreme_l
+        FROM (
+            SELECT
+                c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit,
+                (mb.winner_id = c.user_id) as is_win,
+                (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_w,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_l
+            FROM match_battles mb
+            JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+            JOIN events e ON tm.event_id = e.id
+            JOIN tournament_results c ON mb.player1_combo_id = c.id
+            WHERE c.user_id = ?
+              AND e.date >= ?
+              AND mb.winner_id IS NOT NULL
+              AND mb.finish_type IN ('spin','over','burst','xtreme')
+              AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%' AND c.blade != 'DESCONOCIDO'
+            UNION ALL
+            SELECT
+                c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit,
+                (mb.winner_id = c.user_id) as is_win,
+                (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_w,
+                CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_w,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_l,
+                CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_l
+            FROM match_battles mb
+            JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+            JOIN events e ON tm.event_id = e.id
+            JOIN tournament_results c ON mb.player2_combo_id = c.id
+            WHERE c.user_id = ?
+              AND e.date >= ?
+              AND mb.winner_id IS NOT NULL
+              AND mb.finish_type IN ('spin','over','burst','xtreme')
+              AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%' AND c.blade != 'DESCONOCIDO'
+        ) as s3_combos
+        GROUP BY blade, over_blade, assist_blade, ratchet, bit
+        ORDER BY total_batallas DESC, nap_neto DESC, win_rate DESC
+        LIMIT 12
+    ", [$userId, $seasonStart, $userId, $seasonStart]);
 
-    $topCombos = array();
+    $topCombos = [];
     foreach ($topCombosRaw as $c) {
-        $totalRondas = $c->total_victorias + $c->total_derrotas;
-        $wr = $totalRondas > 0 ? round(($c->total_victorias / $totalRondas) * 100, 1) : 0;
-
         $obj = new \stdClass();
-        $obj->combo_name = $c->blade . ' ' . $c->ratchet . ' ' . $c->bit;
-        $obj->partidas   = $c->cantidad_usado;
-        $obj->win_rate   = $wr;
+        $obj->combo_name    = trim($c->blade . ' ' . $c->ratchet . ' ' . $c->bit);
+        $obj->blade         = $c->blade;
+        $obj->over_blade    = $c->over_blade;
+        $obj->assist_blade  = $c->assist_blade;
+        $obj->ratchet       = $c->ratchet;
+        $obj->bit           = $c->bit;
+        $obj->partidas      = (int) $c->total_batallas;
+        $obj->wins          = (int) $c->wins;
+        $obj->losses        = (int) $c->losses;
+        $obj->win_rate      = (float) $c->win_rate;
+        $obj->nap_ofensivo  = (float) $c->nap_ofensivo;
+        $obj->nap_defensivo = (float) $c->nap_defensivo;
+        $obj->nap_neto      = (float) $c->nap_neto;
+        $obj->spin_w        = (int) $c->spin_w;
+        $obj->spin_l        = (int) $c->spin_l;
+        $obj->over_w        = (int) $c->over_w;
+        $obj->over_l        = (int) $c->over_l;
+        $obj->burst_w       = (int) $c->burst_w;
+        $obj->burst_l       = (int) $c->burst_l;
+        $obj->xtreme_w      = (int) $c->xtreme_w;
+        $obj->xtreme_l      = (int) $c->xtreme_l;
         $topCombos[] = $obj;
     }
 

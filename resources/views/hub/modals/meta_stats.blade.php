@@ -19,26 +19,40 @@
         <!-- Contenido Deslizable -->
         <div class="p-4 overflow-y-auto flex-1 no-scrollbar flex flex-col gap-5">
             
-            <!-- Resumen de Finales -->
+            <!-- Resumen de Finales (W / L) -->
             <div>
-                <h4 class="text-gray-500 font-bold text-[10px] tracking-widest uppercase mb-2 border-b border-gray-800 pb-1"><i class="fas fa-chart-pie mr-1"></i> HISTORIAL DE VICTORIAS</h4>
+                <h4 class="text-gray-500 font-bold text-[10px] tracking-widest uppercase mb-2 border-b border-gray-800 pb-1"><i class="fas fa-chart-pie mr-1"></i> FINALES (VICTORIAS / DERROTAS)</h4>
                 <div class="grid grid-cols-4 gap-2">
                     <div class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-center shadow-inner">
                         <div class="text-[9px] text-green-500 font-bold tracking-widest mb-1">SPIN</div>
-                        <div id="modal_meta_spin" class="text-lg font-mono font-black text-white">0</div>
+                        <div id="modal_meta_spin" class="text-base font-mono font-black text-white">0W/0L</div>
                     </div>
                     <div class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-center shadow-inner">
                         <div class="text-[9px] text-cyan-400 font-bold tracking-widest mb-1">OVER</div>
-                        <div id="modal_meta_over" class="text-lg font-mono font-black text-white">0</div>
+                        <div id="modal_meta_over" class="text-base font-mono font-black text-white">0W/0L</div>
                     </div>
                     <div class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-center shadow-inner">
                         <div class="text-[9px] text-orange-400 font-bold tracking-widest mb-1">BURST</div>
-                        <div id="modal_meta_burst" class="text-lg font-mono font-black text-white">0</div>
+                        <div id="modal_meta_burst" class="text-base font-mono font-black text-white">0W/0L</div>
                     </div>
                     <div class="bg-gray-900 border border-gray-800 p-2 rounded-lg text-center shadow-inner">
                         <div class="text-[9px] text-fuchsia-400 font-bold tracking-widest mb-1">XTREME</div>
-                        <div id="modal_meta_xtreme" class="text-lg font-mono font-black text-white">0</div>
+                        <div id="modal_meta_xtreme" class="text-base font-mono font-black text-white">0W/0L</div>
                     </div>
+                </div>
+            </div>
+
+            <!-- Balance NAP y Meta Score -->
+            <div class="grid grid-cols-2 gap-2 text-center">
+                <div class="bg-gray-900/70 p-2.5 rounded-lg border border-cyan-900/60">
+                    <div class="text-[9px] text-gray-400 font-bold tracking-widest mb-1">NAP NETO (OF / DEF)</div>
+                    <div id="modal_meta_nap_neto" class="text-cyan-400 font-black text-xl font-mono">+0.00</div>
+                    <div id="modal_meta_nap_split" class="text-[10px] text-gray-400 font-mono mt-0.5">Of +0.00 · Def -0.00</div>
+                </div>
+                <div class="bg-gray-900/70 p-2.5 rounded-lg border border-purple-900/60">
+                    <div class="text-[9px] text-gray-400 font-bold tracking-widest mb-1">META SCORE (0-100)</div>
+                    <div id="modal_meta_elo" class="text-purple-400 font-black text-xl font-mono">50.0</div>
+                    <div id="modal_meta_perfil" class="text-[10px] text-yellow-400 font-bold uppercase mt-0.5">EQUILIBRADO</div>
                 </div>
             </div>
 

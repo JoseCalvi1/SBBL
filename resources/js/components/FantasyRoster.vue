@@ -490,12 +490,12 @@
                     </select>
                 </div>
             </div>
-            <div class="ranking-list" style="display: flex; flex-direction: column; gap: 10px;">
-                <div v-for="manager in filteredRanking" :key="manager.position" class="cyber-card" style="height: auto; flex-direction: row; padding: 15px; border-left: 4px solid #f2a900;">
-                    <div style="font-size: 1.5rem; font-weight: 700; color: #45a29e; width: 50px;">#{{ manager.position }}</div>
-                    <div style="flex-grow: 1;">
-                        <div style="font-size: 1.1rem; color: #fff; font-weight: bold;">{{ manager.name }}</div>
-                        <div v-if="manager.sponsor_badge" style="font-size: 0.72rem; color: #f2a900; font-family: 'Share Tech Mono';">{{ manager.sponsor_badge }}</div>
+            <div class="ranking-list" style="display: flex; flex-direction: column; gap: 8px;">
+                <div v-for="manager in filteredRanking" :key="manager.position" class="cyber-card" style="min-height: 0; height: auto; flex-direction: row; padding: 10px 14px; border-left: 4px solid #f2a900;">
+                    <div style="font-size: 1.15rem; font-weight: 700; color: #45a29e; width: 42px;">#{{ manager.position }}</div>
+                    <div style="flex-grow: 1; min-width: 0;">
+                        <div style="font-size: 1rem; color: #fff; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ manager.name }}</div>
+                        <div v-if="manager.sponsor_badge" style="font-size: 0.7rem; color: #f2a900; font-family: 'Share Tech Mono';">{{ manager.sponsor_badge }}</div>
                     </div>
                     <div class="player-price-badge" style="background: rgba(242, 169, 0, 0.2);"><span class="icon">🏆</span> {{ manager.points }}</div>
                 </div>

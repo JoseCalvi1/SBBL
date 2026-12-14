@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Article;
 use App\Models\Event;
 use App\Models\Profile;
+use App\Models\Raffle;
 use App\Models\Team;
 use App\Models\TournamentResult;
 use App\Models\User;
@@ -180,9 +181,14 @@ class InicioController extends Controller
         }
         $activeTiersMap = app(\App\Services\Subscription\SubscriptionService::class)->getActiveTiersByUserIds($homeUserIds);
 
+        $activeRaffle = Raffle::where('is_active', true)->first();
+        if ($activeRaffle && !$activeRaffle->isOpenForPurchase()) {
+            $activeRaffle = null;
+        }
+
     return view('inicio.index', compact(
         'usuarios', 'bladers', 'stamina', 'nuevos', 'antiguos', 'bestUserProfile',
-        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles', 'activeTiersMap'
+        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles', 'activeTiersMap', 'activeRaffle'
     ));
     }
 

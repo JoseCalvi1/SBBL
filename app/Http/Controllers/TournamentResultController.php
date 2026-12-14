@@ -104,7 +104,7 @@ class TournamentResultController extends Controller
     public function beybladeStats(Request $request, BeyLabService $beyLabService)
     {
         $filters = [
-            'sort'            => $request->get('sort', 'meta_score'),
+            'sort'            => $request->get('sort', 'elo_score'),
             'order'           => $request->get('order', 'desc'),
             'min_partidas'    => (int) $request->get('min_partidas', 5),
             'blade'           => $request->get('blade'),
@@ -117,6 +117,8 @@ class TournamentResultController extends Controller
             'tipo_evento'     => $request->get('tipo_evento'),
             'region_id'       => $request->get('region_id'),
             'only_user_parts' => $request->has('only_user_parts') && Auth::check(),
+            'page'            => (int) $request->get('page', 1),
+            'nap_profile'     => $request->get('nap_profile'),
         ];
 
         $viewData = $beyLabService->getBeybladeStatsDashboard(
@@ -128,6 +130,7 @@ class TournamentResultController extends Controller
         $viewData['canAccessBeyLabPro'] = $user && (
             $user->hasRole('admin') || app(SubscriptionService::class)->hasAtLeast($user, 'plata')
         );
+        $viewData['initialEventId'] = $request->get('event_id') ? (int) $request->get('event_id') : null;
 
         return view('inicio.stats', $viewData);
     }
@@ -177,6 +180,31 @@ class TournamentResultController extends Controller
         $result = $beyLabService->getPlayerH2H($p1Id, $p2Id);
 
         return response()->json($result['data'], $result['status']);
+    }
+
+    /**
+     * OBTENER DECKS DE UN BLADER (ÚLTIMO, MÁS USADO O TOP STATS S3) PARA BEY-LAB PRO — Reservado a Aura Plata+
+     */
+    public function getPlayerDecksForLab(Request $request, BeyLabService $beyLabService)
+    {
+        $user = Auth::user();
+        if (!$user || (!$user->hasRole('admin') && !app(SubscriptionService::class)->hasAtLeast($user, 'plata'))) {
+            return response()->json([
+                'success'     => false,
+                'locked'      => true,
+                'message'     => 'Cargar decks de Bladers por nombre en Bey-Lab PRO está reservado a suscriptores Aura Plata o superior.',
+                'upgrade_url' => route('planes.index'),
+            ], 403);
+        }
+
+        $userId = (int) $request->query('user_id');
+        $source = (string) $request->query('source', 'last');
+        if (!in_array($source, ['last', 'most_used', 'best_stats'], true)) {
+            $source = 'last';
+        }
+
+        $result = $beyLabService->getPlayerDecksForLab($userId, $source);
+        return response()->json($result, !empty($result['success']) ? 200 : 404);
     }
 
     /**

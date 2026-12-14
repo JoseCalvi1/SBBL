@@ -387,10 +387,10 @@ class SubscriptionService
     public function getPlayerTelemetry(int $userId): array
     {
         $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
-        $cacheKey = "sbbl:player_telemetry:v1:{$seasonStart}:{$userId}";
+        $cacheKey = "sbbl:player_telemetry:v2:{$seasonStart}:{$userId}";
 
         return Cache::remember($cacheKey, 300, function () use ($userId, $seasonStart) {
-            // 1. Desglose de tipos de victoria/derrota en match_battles
+            // 1. Desglose de tipos de victoria/derrota y NAP en match_battles
             $battleStats = DB::selectOne("
                 SELECT
                     COUNT(*) as total_battles,
@@ -400,7 +400,12 @@ class SubscriptionService
                     SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'over' THEN 1 ELSE 0 END) as over_wins,
                     SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'burst' THEN 1 ELSE 0 END) as burst_wins,
                     SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_wins,
-                    SUM(CASE WHEN mb.winner_id = ? THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END) as combat_points_won
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'spin' THEN 1 ELSE 0 END) as spin_losses,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'over' THEN 1 ELSE 0 END) as over_losses,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'burst' THEN 1 ELSE 0 END) as burst_losses,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_losses,
+                    SUM(CASE WHEN mb.winner_id = ? THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END) as combat_points_won,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END) as combat_points_lost
                 FROM match_battles mb
                 JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                 JOIN events e ON tm.event_id = e.id
@@ -408,7 +413,7 @@ class SubscriptionService
                   AND mb.winner_id IS NOT NULL
                   AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
                   AND (tm.player1_id = ? OR tm.player2_id = ?)
-            ", [$userId, $userId, $userId, $userId, $userId, $userId, $userId, $seasonStart, $userId, $userId]);
+            ", [$userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $userId, $seasonStart, $userId, $userId]);
 
             $wins = (int) ($battleStats->wins ?? 0);
             $losses = (int) ($battleStats->losses ?? 0);
@@ -417,8 +422,18 @@ class SubscriptionService
             $over = (int) ($battleStats->over_wins ?? 0);
             $burst = (int) ($battleStats->burst_wins ?? 0);
             $xtreme = (int) ($battleStats->xtreme_wins ?? 0);
+            $spinL = (int) ($battleStats->spin_losses ?? 0);
+            $overL = (int) ($battleStats->over_losses ?? 0);
+            $burstL = (int) ($battleStats->burst_losses ?? 0);
+            $xtremeL = (int) ($battleStats->xtreme_losses ?? 0);
+            $ptsWon = (int) ($battleStats->combat_points_won ?? 0);
+            $ptsLost = (int) ($battleStats->combat_points_lost ?? 0);
+            $napOff = $totalBattles > 0 ? round($ptsWon / $totalBattles, 2) : 0.0;
+            $napDef = $totalBattles > 0 ? round($ptsLost / $totalBattles, 2) : 0.0;
+            $napNet = $totalBattles > 0 ? round(($ptsWon - $ptsLost) / $totalBattles, 2) : 0.0;
 
             $pct = fn(int $val) => $wins > 0 ? round(($val / $wins) * 100, 1) : 0.0;
+            $pctTot = fn(int $val) => $totalBattles > 0 ? round(($val / $totalBattles) * 100, 1) : 0.0;
 
             // 2. Rivalidades y mejor racha de partidas en tournament_matches
             $matches = DB::table('tournament_matches as tm')
@@ -533,19 +548,35 @@ class SubscriptionService
 
             return [
                 'finishes' => [
-                    'total_battles'     => $totalBattles,
-                    'wins'              => $wins,
-                    'losses'            => $losses,
-                    'winrate'           => $totalBattles > 0 ? round(($wins / $totalBattles) * 100, 1) : 0.0,
-                    'combat_points_won' => (int) ($battleStats->combat_points_won ?? 0),
-                    'spin'              => $spin,
-                    'over'              => $over,
-                    'burst'             => $burst,
-                    'xtreme'            => $xtreme,
-                    'spin_pct'          => $pct($spin),
-                    'over_pct'          => $pct($over),
-                    'burst_pct'         => $pct($burst),
-                    'xtreme_pct'        => $pct($xtreme),
+                    'total_battles'      => $totalBattles,
+                    'wins'               => $wins,
+                    'losses'             => $losses,
+                    'winrate'            => $totalBattles > 0 ? round(($wins / $totalBattles) * 100, 1) : 0.0,
+                    'combat_points_won'  => $ptsWon,
+                    'combat_points_lost' => $ptsLost,
+                    'nap_ofensivo'       => $napOff,
+                    'nap_defensivo'      => $napDef,
+                    'nap_neto'           => $napNet,
+                    'spin'               => $spin,
+                    'over'               => $over,
+                    'burst'              => $burst,
+                    'xtreme'             => $xtreme,
+                    'spin_losses'        => $spinL,
+                    'over_losses'        => $overL,
+                    'burst_losses'       => $burstL,
+                    'xtreme_losses'      => $xtremeL,
+                    'spin_pct'           => $pct($spin),
+                    'over_pct'           => $pct($over),
+                    'burst_pct'          => $pct($burst),
+                    'xtreme_pct'         => $pct($xtreme),
+                    'spin_w_pct'         => $pctTot($spin),
+                    'spin_l_pct'         => $pctTot($spinL),
+                    'over_w_pct'         => $pctTot($over),
+                    'over_l_pct'         => $pctTot($overL),
+                    'burst_w_pct'        => $pctTot($burst),
+                    'burst_l_pct'        => $pctTot($burstL),
+                    'xtreme_w_pct'       => $pctTot($xtreme),
+                    'xtreme_l_pct'       => $pctTot($xtremeL),
                 ],
                 'rivalries' => [
                     'match_wins'      => $matchWins,
@@ -566,7 +597,7 @@ class SubscriptionService
     public function getPersonalScoutReport(int $userId): array
     {
         $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
-        $cacheKey = "sbbl:scout_report:v1:{$seasonStart}:{$userId}";
+        $cacheKey = "sbbl:scout_report:v2:{$seasonStart}:{$userId}";
 
         return Cache::remember($cacheKey, 300, function () use ($userId, $seasonStart) {
             $insights = [];
@@ -608,9 +639,29 @@ class SubscriptionService
                 ];
             }
 
-            // 2. Arma principal en victorias
+            // 2. Arma principal en victorias + Balance NAP (Ofensivo vs Defensivo)
             $telemetry = $this->getPlayerTelemetry($userId);
             $fin = $telemetry['finishes'];
+            if (($fin['total_battles'] ?? 0) >= 6) {
+                $napOff = $fin['nap_ofensivo'] ?? 0.0;
+                $napDef = $fin['nap_defensivo'] ?? 0.0;
+                $napNet = $fin['nap_neto'] ?? 0.0;
+                $sign = $napNet >= 0 ? '+' : '';
+                $perfilMsg = $napNet < 0
+                    ? 'Estás concediendo más puntos por lance de los que anotas; prioriza controlar el riesgo defensivo.'
+                    : ($napOff >= 0.85 && $napDef >= 0.60
+                        ? 'Perfil Cañón de Cristal: anotas mucho por lance pero también concedes fuerte.'
+                        : ($napDef <= 0.45
+                            ? 'Perfil Muro: proteges muy bien tus puntos y fuerzas al rival a desgastarse.'
+                            : 'Balance sólido en carrera a 4 puntos.'));
+
+                $insights[] = [
+                    'type'  => $napNet >= 0 ? 'info' : 'warning',
+                    'icon'  => 'fa-balance-scale',
+                    'title' => "Balance NAP S3: {$sign}" . number_format($napNet, 2),
+                    'text'  => "Anotas {$napOff} pts/batalla (NAP Of.) y concedes {$napDef} pts/batalla (NAP Def.). {$perfilMsg}",
+                ];
+            }
             if ($fin['wins'] >= 4) {
                 $winTypes = [
                     'Xtreme Finish' => $fin['xtreme'],
@@ -727,7 +778,20 @@ class SubscriptionService
         $result = [];
         foreach ($deckRows as $c) {
             $stat = DB::selectOne("
-                SELECT COUNT(*) as total, SUM(CASE WHEN mb.winner_id = ? THEN 1 ELSE 0 END) as wins
+                SELECT
+                    COUNT(*) as total,
+                    SUM(CASE WHEN mb.winner_id = ? THEN 1 ELSE 0 END) as wins,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.winner_id IS NOT NULL THEN 1 ELSE 0 END) as losses,
+                    SUM(CASE WHEN mb.winner_id = ? THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END) as pts_won,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END) as pts_lost,
+                    SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'spin' THEN 1 ELSE 0 END) as spin_w,
+                    SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'over' THEN 1 ELSE 0 END) as over_w,
+                    SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'burst' THEN 1 ELSE 0 END) as burst_w,
+                    SUM(CASE WHEN mb.winner_id = ? AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_w,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'spin' THEN 1 ELSE 0 END) as spin_l,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'over' THEN 1 ELSE 0 END) as over_l,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'burst' THEN 1 ELSE 0 END) as burst_l,
+                    SUM(CASE WHEN mb.winner_id != ? AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_l
                 FROM match_battles mb
                 JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                 JOIN events e ON tm.event_id = e.id
@@ -737,15 +801,44 @@ class SubscriptionService
                   AND mb.winner_id IS NOT NULL
                   AND mb.finish_type IN ('spin', 'over', 'burst', 'xtreme')
                   AND tr.blade = ? AND tr.ratchet = ? AND tr.bit = ?
-            ", [$userId, $userId, $seasonStart, $userId, $userId, $c->blade, $c->ratchet, $c->bit]);
+            ", [
+                $userId, $userId, $userId, $userId,
+                $userId, $userId, $userId, $userId,
+                $userId, $userId, $userId, $userId,
+                $userId, $seasonStart, $userId, $userId,
+                $c->blade, $c->ratchet, $c->bit,
+            ]);
 
             $tot = (int) ($stat->total ?? 0);
             $w = (int) ($stat->wins ?? 0);
+            $l = (int) ($stat->losses ?? 0);
+            $ptsWon = (int) ($stat->pts_won ?? 0);
+            $ptsLost = (int) ($stat->pts_lost ?? 0);
+
             $result[] = [
-                'combo'   => trim("{$c->blade} {$c->ratchet} {$c->bit}"),
-                'total'   => $tot,
-                'wins'    => $w,
-                'winrate' => $tot > 0 ? round(($w / $tot) * 100, 1) : null,
+                'combo'         => trim("{$c->blade} {$c->ratchet} {$c->bit}"),
+                'blade'         => $c->blade,
+                'over_blade'    => ($c->over_blade && $c->over_blade !== '-') ? $c->over_blade : '',
+                'assist_blade'  => ($c->assist_blade && $c->assist_blade !== '-') ? $c->assist_blade : '',
+                'ratchet'       => $c->ratchet ?? '',
+                'bit'           => $c->bit ?? '',
+                'total'         => $tot,
+                'wins'          => $w,
+                'losses'        => $l,
+                'winrate'       => $tot > 0 ? round(($w / $tot) * 100, 1) : null,
+                'nap_ofensivo'  => $tot > 0 ? round($ptsWon / $tot, 2) : null,
+                'nap_defensivo' => $tot > 0 ? round($ptsLost / $tot, 2) : null,
+                'nap_neto'      => $tot > 0 ? round(($ptsWon - $ptsLost) / $tot, 2) : null,
+                'finishes'      => [
+                    'spin_w'   => (int) ($stat->spin_w ?? 0),
+                    'spin_l'   => (int) ($stat->spin_l ?? 0),
+                    'over_w'   => (int) ($stat->over_w ?? 0),
+                    'over_l'   => (int) ($stat->over_l ?? 0),
+                    'burst_w'  => (int) ($stat->burst_w ?? 0),
+                    'burst_l'  => (int) ($stat->burst_l ?? 0),
+                    'xtreme_w' => (int) ($stat->xtreme_w ?? 0),
+                    'xtreme_l' => (int) ($stat->xtreme_l ?? 0),
+                ],
             ];
         }
 

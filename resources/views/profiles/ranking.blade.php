@@ -170,7 +170,13 @@
                                 <div class="item {{ $index < 3 ? 'resaltado' : '' }}">
                                     <span class="posicion">{{ $index + 1 }}</span>
                                     <span class="fw-bold text-white text-truncate fs-5">
-                                        @include('partials.aura-name', ['name' => optional($blader->user)->name ?? 'Usuario Eliminado', 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                        @if($blader->user)
+                                            <a href="{{ $blader->user->public_profile_url }}" class="text-decoration-none text-white" title="Ver perfil de {{ $blader->user->name }}">
+                                                @include('partials.aura-name', ['name' => $blader->user->name, 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                            </a>
+                                        @else
+                                            @include('partials.aura-name', ['name' => 'Usuario Eliminado', 'tier' => null])
+                                        @endif
                                     </span>
                                     <span class="text-dim text-truncate">
                                         {{ optional($blader->region)->name ?? '---' }}
@@ -199,7 +205,13 @@
                         <div class="item {{ $index < 3 ? 'resaltado' : '' }}">
                             <span class="posicion">{{ $index + 1 }}</span>
                             <span class="fw-bold text-white text-truncate fs-5">
-                                @include('partials.aura-name', ['name' => optional($blader->user)->name ?? 'Usuario Eliminado', 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                @if($blader->user)
+                                    <a href="{{ $blader->user->public_profile_url }}" class="text-decoration-none text-white" title="Ver perfil de {{ $blader->user->name }}">
+                                        @include('partials.aura-name', ['name' => $blader->user->name, 'tier' => $activeTiersMap[$blader->user_id] ?? null])
+                                    </a>
+                                @else
+                                    @include('partials.aura-name', ['name' => 'Usuario Eliminado', 'tier' => null])
+                                @endif
                             </span>
                             <span class="text-dim text-truncate">
                                 {{ optional($blader->region)->name ?? '---' }}

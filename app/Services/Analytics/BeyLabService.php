@@ -35,6 +35,10 @@ class BeyLabService
      */
     private const ALLOWED_COMBO_SORTS = [
         'meta_score',
+        'elo_score',
+        'nap_neto',
+        'nap_ofensivo',
+        'nap_defensivo',
         'blade',
         'percentage_victories',
         'total_partidas',
@@ -70,19 +74,18 @@ class BeyLabService
         $miDeckValid = array_values(array_filter($miDeck, fn($b) => !empty($b['blade'])));
         $rivalDeckValid = array_values(array_filter($rivalDeck, fn($b) => !empty($b['blade'])));
 
-        $allBlades = collect(array_merge($miDeckValid, $rivalDeckValid))
-            ->pluck('blade')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $allCombosMerged = array_merge($miDeckValid, $rivalDeckValid);
+        $allBlades = collect($allCombosMerged)->pluck('blade')->filter()->unique()->values()->all();
+        $allRatchets = collect($allCombosMerged)->pluck('ratchet')->filter()->unique()->values()->all();
+        $allBits = collect($allCombosMerged)->pluck('bit')->filter()->unique()->values()->all();
 
-        // Consolidación: 1 sola consulta agrupada para estadísticas de todos los combos implicados
+        // Consolidación: 1 sola consulta agrupada para estadísticas de todos los combos implicados + mapa global de piezas
         $globalComboRows = $this->fetchGroupedStatsByBlades($allBlades, null, '', []);
+        $partStatsMap = $this->fetchGlobalPartStatsMap($allRatchets, $allBits, '', []);
 
         $miDeckStats = [];
         foreach ($miDeckValid as $b) {
-            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'hub', null);
+            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'hub', null, $partStatsMap);
             if ($stat) {
                 $miDeckStats[] = $stat;
             }
@@ -90,7 +93,7 @@ class BeyLabService
 
         $rivalDeckStats = [];
         foreach ($rivalDeckValid as $b) {
-            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'hub', null);
+            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'hub', null, $partStatsMap);
             if ($stat) {
                 $rivalDeckStats[] = $stat;
             }
@@ -177,15 +180,14 @@ class BeyLabService
         $miDeckValid = array_values(array_filter($miDeck, fn($b) => !empty($b['blade'])));
         $rivalDeckValid = array_values(array_filter($rivalDeck, fn($b) => !empty($b['blade'])));
 
-        $allBlades = collect(array_merge($miDeckValid, $rivalDeckValid))
-            ->pluck('blade')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $allCombosMerged = array_merge($miDeckValid, $rivalDeckValid);
+        $allBlades = collect($allCombosMerged)->pluck('blade')->filter()->unique()->values()->all();
+        $allRatchets = collect($allCombosMerged)->pluck('ratchet')->filter()->unique()->values()->all();
+        $allBits = collect($allCombosMerged)->pluck('bit')->filter()->unique()->values()->all();
 
-        // Consolidación: 1 consulta agrupada global + 1 consulta agrupada personal (solo si aplica)
+        // Consolidación: 1 consulta agrupada global + 1 consulta agrupada personal + mapa global de piezas
         $globalComboRows = $this->fetchGroupedStatsByBlades($allBlades, null, $eventFilterSql, $eventBindings);
+        $partStatsMap = $this->fetchGlobalPartStatsMap($allRatchets, $allBits, $eventFilterSql, $eventBindings);
         $personalComboRows = ($mode === 'personal_vs_global' && $userId)
             ? $this->fetchGroupedStatsByBlades(
                 collect($miDeckValid)->pluck('blade')->filter()->unique()->values()->all(),
@@ -199,13 +201,13 @@ class BeyLabService
         $personalMatchesFound = 0;
 
         foreach ($miDeckValid as $b) {
-            $globalStat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'web', null);
+            $globalStat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'web', null, $partStatsMap);
             if (!$globalStat) {
                 continue;
             }
 
             if ($mode === 'personal_vs_global' && $userId) {
-                $personalStat = $this->computeComboStatFromGrouped($b, $personalComboRows, 'web', $userId);
+                $personalStat = $this->computeComboStatFromGrouped($b, $personalComboRows, 'web', $userId, $partStatsMap);
                 if ($personalStat && $personalStat['sample_size'] > 0) {
                     $personalMatchesFound += $personalStat['sample_size'];
                     $personalStat['global_winrate']  = $globalStat['winrate'];
@@ -218,7 +220,7 @@ class BeyLabService
                     $globalStat['global_sample']   = $globalStat['sample_size'];
                     $globalStat['delta_vs_global'] = 0;
                     $globalStat['using_personal']  = false;
-                    $globalStat['precision']       = 'Sin registros tuyos (Usando Global)';
+                    $globalStat['precision']       = 'Sin registros tuyos (' . ($globalStat['precision'] ?? 'Global') . ')';
                     $miDeckStats[] = $globalStat;
                 }
             } else {
@@ -232,7 +234,7 @@ class BeyLabService
 
         $rivalDeckStats = [];
         foreach ($rivalDeckValid as $b) {
-            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'web', null);
+            $stat = $this->computeComboStatFromGrouped($b, $globalComboRows, 'web', null, $partStatsMap);
             if ($stat) {
                 $rivalDeckStats[] = $stat;
             }
@@ -379,10 +381,17 @@ class BeyLabService
                     SUM(points_won) as eficiencia,
                     ROUND(IFNULL(SUM(points_won) / NULLIF(SUM(is_winner), 0), 0), 2) as puntos_ganados_por_combate,
                     ROUND(IFNULL(SUM(points_lost) / NULLIF(SUM(is_loser), 0), 0), 2) as puntos_perdidos_por_combate,
+                    ROUND(SUM(points_won) / GREATEST(COUNT(*), 1), 2) as nap_ofensivo,
+                    ROUND(SUM(points_lost) / GREATEST(COUNT(*), 1), 2) as nap_defensivo,
+                    ROUND((SUM(points_won) - SUM(points_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto,
                     SUM(spin_wins) as spin_wins,
                     SUM(over_wins) as over_wins,
                     SUM(burst_wins) as burst_wins,
-                    SUM(xtreme_wins) as xtreme_wins
+                    SUM(xtreme_wins) as xtreme_wins,
+                    SUM(spin_losses) as spin_losses,
+                    SUM(over_losses) as over_losses,
+                    SUM(burst_losses) as burst_losses,
+                    SUM(xtreme_losses) as xtreme_losses
                 FROM (
                     SELECT
                         c.blade, c.ratchet, c.bit, c.over_blade, c.assist_blade,
@@ -393,7 +402,11 @@ class BeyLabService
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins,
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_wins,
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_wins,
-                        CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins
+                        CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_losses
                     FROM match_battles mb
                     JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                     JOIN events e ON tm.event_id = e.id
@@ -412,7 +425,11 @@ class BeyLabService
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins,
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_wins,
                         CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_wins,
-                        CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins
+                        CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_losses,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_losses
                     FROM match_battles mb
                     JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                     JOIN events e ON tm.event_id = e.id
@@ -424,14 +441,22 @@ class BeyLabService
                     CASE WHEN over_blade IS NULL OR over_blade = '' OR over_blade LIKE '%Selecciona%' THEN '-' ELSE over_blade END,
                     CASE WHEN assist_blade IS NULL OR assist_blade = '' OR assist_blade LIKE '%Selecciona%' THEN '-' ELSE assist_blade END
                 HAVING total_partidas >= ?
-                ORDER BY meta_score DESC, total_partidas DESC, percentage_victories DESC
+                ORDER BY nap_neto DESC, meta_score DESC, total_partidas DESC
                 LIMIT 50
             ", $comboBindings);
 
+            $eloData = $this->getSeasonEloRatings();
             $matchupsMap = $this->buildGlobalMatchupsMap($dateSql, $dateBindings);
 
             foreach ($combos as &$combo) {
                 $comboKey = $combo->blade . ' ' . $combo->ratchet . ' ' . $combo->bit;
+                $combo->elo_score = $eloData['combos'][$comboKey]['score'] ?? 50.0;
+                $combo->perfil_nap = $this->classifyComboProfile(
+                    (float) $combo->nap_ofensivo,
+                    (float) $combo->nap_defensivo,
+                    (float) $combo->nap_neto,
+                    (int) $combo->total_partidas
+                );
 
                 $bestMatchups = [];
                 if (!empty($matchupsMap[$comboKey]['wins'])) {
@@ -480,14 +505,17 @@ class BeyLabService
      */
     public function getBeybladeStatsDashboard(array $filters, ?int $userId = null): array
     {
-        $sort        = (string) ($filters['sort'] ?? 'meta_score');
-        $order       = strtolower((string) ($filters['order'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
-        $minPartidas = (int) ($filters['min_partidas'] ?? 5);
-        $fechaInicio = $filters['fecha_inicio'] ?? null;
-        $fechaFin    = $filters['fecha_fin'] ?? null;
-        $tipoEvento  = $filters['tipo_evento'] ?? null;
-        $regionId    = $filters['region_id'] ?? null;
-        $onlyUser    = !empty($filters['only_user_parts']) && $userId !== null;
+        $sort          = (string) ($filters['sort'] ?? 'elo_score');
+        $order         = strtolower((string) ($filters['order'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+        $minPartidas   = (int) ($filters['min_partidas'] ?? 5);
+        $fechaInicio   = $filters['fecha_inicio'] ?? null;
+        $fechaFin      = $filters['fecha_fin'] ?? null;
+        $tipoEvento    = $filters['tipo_evento'] ?? null;
+        $regionId      = $filters['region_id'] ?? null;
+        $onlyUser      = !empty($filters['only_user_parts']) && $userId !== null;
+        $page          = max(1, (int) ($filters['page'] ?? 1));
+        $perPage       = max(25, min(200, (int) ($filters['per_page'] ?? 100)));
+        $napProfile    = !empty($filters['nap_profile']) ? (string) $filters['nap_profile'] : null;
 
         $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
 
@@ -544,9 +572,10 @@ class BeyLabService
             $bindings[] = $userId;
         }
 
-        $sortCol = in_array($sort, self::ALLOWED_COMBO_SORTS, true) ? $sort : 'meta_score';
+        $sortCol = in_array($sort, self::ALLOWED_COMBO_SORTS, true) ? $sort : 'elo_score';
+        $sqlSortCol = $sortCol === 'elo_score' ? 'nap_neto' : $sortCol;
 
-        $statsCacheKey = 'beylab:dashboard_stats:v2:' . $seasonStart . ':' . md5(json_encode([
+        $statsCacheKey = 'beylab:dashboard_stats:v3:' . $seasonStart . ':' . md5(json_encode([
             'sort'         => $sortCol,
             'order'        => $order,
             'min_partidas' => $minPartidas,
@@ -560,6 +589,7 @@ class BeyLabService
             'tipo_evento'  => $tipoEvento ?? '',
             'region_id'    => $regionId ?? '',
             'user_id'      => $onlyUser ? $userId : 0,
+            'nap_profile'  => $napProfile ?? '',
         ]));
 
         $aggregated = Cache::remember($statsCacheKey, self::CACHE_TTL_SECONDS, function () use (
@@ -567,9 +597,11 @@ class BeyLabService
             $bindings,
             $minPartidas,
             $sortCol,
+            $sqlSortCol,
             $order,
             $eventFilterSql,
-            $eventBindings
+            $eventBindings,
+            $napProfile
         ) {
             $unionBindings = array_merge($bindings, $bindings, [$minPartidas]);
             $metaScoreSql  = $this->metaScoreSql();
@@ -587,6 +619,9 @@ class BeyLabService
                     SUM(points_won) as eficiencia,
                     ROUND(IFNULL(SUM(points_won) / NULLIF(SUM(is_winner), 0), 0), 2) as puntos_ganados_por_combate,
                     ROUND(IFNULL(SUM(points_lost) / NULLIF(SUM(is_loser), 0), 0), 2) as puntos_perdidos_por_combate,
+                    ROUND(SUM(points_won) / GREATEST(COUNT(*), 1), 2) as nap_ofensivo,
+                    ROUND(SUM(points_lost) / GREATEST(COUNT(*), 1), 2) as nap_defensivo,
+                    ROUND((SUM(points_won) - SUM(points_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto,
                     SUM(spin_wins) as spin_wins,
                     SUM(over_wins) as over_wins,
                     SUM(burst_wins) as burst_wins,
@@ -638,14 +673,23 @@ class BeyLabService
                 ) as combates_unificados
                 GROUP BY blade, ratchet, bit, over_blade, assist_blade
                 HAVING total_partidas >= ?
-                ORDER BY {$sortCol} {$order}, total_partidas DESC, percentage_victories DESC
-                LIMIT 100
+                ORDER BY {$sqlSortCol} {$order}, total_partidas DESC, percentage_victories DESC
+                LIMIT 1000
             ", $unionBindings));
 
+            $eloData = $this->getSeasonEloRatings();
             $matchupsMap = $this->buildGlobalMatchupsMap($eventFilterSql, $eventBindings);
 
             foreach ($beybladeStats as &$combo) {
                 $comboKey = $combo->blade . ' ' . $combo->ratchet . ' ' . $combo->bit;
+                $combo->elo_score = $eloData['combos'][$comboKey]['score'] ?? 50.0;
+                $combo->elo_raw   = $eloData['combos'][$comboKey]['rating'] ?? 1500.0;
+                $combo->perfil_nap = $this->classifyComboProfile(
+                    (float) $combo->nap_ofensivo,
+                    (float) $combo->nap_defensivo,
+                    (float) $combo->nap_neto,
+                    (int) $combo->total_partidas
+                );
 
                 $best = [];
                 if (!empty($matchupsMap[$comboKey]['wins'])) {
@@ -679,6 +723,23 @@ class BeyLabService
             }
             unset($combo);
 
+            if ($napProfile) {
+                $beybladeStats = $beybladeStats->filter(fn($c) => ($c->perfil_nap['code'] ?? '') === $napProfile)->values();
+            }
+
+            if ($sortCol === 'elo_score') {
+                $beybladeStats = $beybladeStats->sort(function ($a, $b) use ($order) {
+                    $cmp = ($a->elo_score <=> $b->elo_score);
+                    if ($cmp === 0) {
+                        $cmp = ($a->nap_neto <=> $b->nap_neto);
+                    }
+                    if ($cmp === 0) {
+                        $cmp = ($a->total_partidas <=> $b->total_partidas);
+                    }
+                    return $order === 'asc' ? $cmp : -$cmp;
+                })->values();
+            }
+
             $partStats = [
                 'blades'        => $this->buildPartStatsForColumn('blade', $whereSql, $bindings, $minPartidas),
                 'ratchets'      => $this->buildPartStatsForColumn('ratchet', $whereSql, $bindings, $minPartidas),
@@ -701,6 +762,22 @@ class BeyLabService
             ];
         });
 
+        $allCombos = $aggregated['beybladeStats'];
+        $totalCombos = $allCombos->count();
+        $totalPages = max(1, (int) ceil($totalCombos / $perPage));
+        $page = min($page, $totalPages);
+        $offset = ($page - 1) * $perPage;
+        $pagedCombos = $allCombos->slice($offset, $perPage)->values();
+
+        $combosPagination = [
+            'page'        => $page,
+            'per_page'    => $perPage,
+            'total'       => $totalCombos,
+            'total_pages' => $totalPages,
+            'from'        => $totalCombos > 0 ? $offset + 1 : 0,
+            'to'          => min($totalCombos, $offset + $perPage),
+        ];
+
         $topSemanal = $this->getWeeklyTopCombos();
         $torneosStatsList = $this->getRecentTournamentsList([
             'tipo_evento'  => $tipoEvento,
@@ -709,11 +786,15 @@ class BeyLabService
             'fecha_fin'    => $fechaFin,
         ]);
 
+        $torneosByMonth = $torneosStatsList->groupBy('month_key');
+
         return [
-            'beybladeStats'    => $aggregated['beybladeStats'],
+            'beybladeStats'    => $pagedCombos,
+            'combosPagination' => $combosPagination,
+            'napProfile'       => $napProfile,
             'partStats'        => $aggregated['partStats'],
             'globalFinishes'   => $aggregated['globalFinishes'],
-            'sort'             => $sort,
+            'sort'             => $sortCol,
             'order'            => $order,
             'minPartidas'      => $minPartidas,
             'blades'           => $catalogs['blades'],
@@ -729,6 +810,7 @@ class BeyLabService
             'regionId'         => $regionId,
             'topSemanal'       => $topSemanal,
             'torneosStatsList' => $torneosStatsList,
+            'torneosByMonth'   => $torneosByMonth,
         ];
     }
 
@@ -948,28 +1030,51 @@ class BeyLabService
         // Consolidación: 1 sola consulta agrupada para el Top 3 combos de ambos jugadores usando PK joins
         $topCombosByUser = $this->fetchTopCombosForPlayers([$p1Id, $p2Id]);
 
+        $subService = app(\App\Services\Subscription\SubscriptionService::class);
+        $p1Telemetry = $subService->getPlayerTelemetry($p1Id);
+        $p2Telemetry = $subService->getPlayerTelemetry($p2Id);
+        $seasonCombosByUser = $this->fetchSeasonComboBreakdownForPlayers([$p1Id, $p2Id]);
+        $p1Lab = $this->getPlayerDecksForLab($p1Id, 'last');
+        $p1ActiveDeck = !empty($p1Lab['deck']) ? $p1Lab['deck'] : ($this->getPlayerDecksForLab($p1Id, 'most_used')['deck'] ?? []);
+        $p2Lab = $this->getPlayerDecksForLab($p2Id, 'last');
+        $p2ActiveDeck = !empty($p2Lab['deck']) ? $p2Lab['deck'] : ($this->getPlayerDecksForLab($p2Id, 'most_used')['deck'] ?? []);
+
+        $virtualMatchup = $this->computeVirtualPlayerMatchup(
+            $p1Id,
+            $p2Id,
+            $u1->name,
+            $u2->name,
+            array_slice($p1ActiveDeck, 0, 3),
+            array_slice($p2ActiveDeck, 0, 3)
+        );
+
         return [
             'status' => 200,
             'data'   => [
-                'success'       => true,
-                'p1'            => [
-                    'id'         => $u1->id,
-                    'name'       => $u1->name,
-                    'match_wins' => $p1MatchWins,
-                    'total_pts'  => $p1TotalPts,
-                    'bouts_won'  => $p1BoutsWon,
-                    'top_combos' => $topCombosByUser[$p1Id] ?? [],
+                'success'         => true,
+                'p1'              => [
+                    'id'            => $u1->id,
+                    'name'          => $u1->name,
+                    'match_wins'    => $p1MatchWins,
+                    'total_pts'     => $p1TotalPts,
+                    'bouts_won'     => $p1BoutsWon,
+                    'top_combos'    => $topCombosByUser[$p1Id] ?? [],
+                    'general_stats' => $p1Telemetry,
+                    'season_combos' => $seasonCombosByUser[$p1Id] ?? ['most_used' => [], 'best_combos' => [], 'last_deck' => []],
                 ],
-                'p2'            => [
-                    'id'         => $u2->id,
-                    'name'       => $u2->name,
-                    'match_wins' => $p2MatchWins,
-                    'total_pts'  => $p2TotalPts,
-                    'bouts_won'  => $p2BoutsWon,
-                    'top_combos' => $topCombosByUser[$p2Id] ?? [],
+                'p2'              => [
+                    'id'            => $u2->id,
+                    'name'          => $u2->name,
+                    'match_wins'    => $p2MatchWins,
+                    'total_pts'     => $p2TotalPts,
+                    'bouts_won'     => $p2BoutsWon,
+                    'top_combos'    => $topCombosByUser[$p2Id] ?? [],
+                    'general_stats' => $p2Telemetry,
+                    'season_combos' => $seasonCombosByUser[$p2Id] ?? ['most_used' => [], 'best_combos' => [], 'last_deck' => []],
                 ],
-                'total_matches' => count($matchHistory),
-                'matches'       => $matchHistory,
+                'total_matches'   => count($matchHistory),
+                'matches'         => $matchHistory,
+                'virtual_matchup' => $virtualMatchup,
             ],
         ];
     }
@@ -1492,7 +1597,8 @@ class BeyLabService
         array $b,
         Collection $groupedRows,
         string $context,
-        ?int $filterUserId = null
+        ?int $filterUserId = null,
+        ?array $partStatsMap = null
     ): ?array {
         $blade   = (string) ($b['blade'] ?? '');
         $ratchet = (string) ($b['ratchet'] ?? '');
@@ -1545,37 +1651,23 @@ class BeyLabService
             ];
         };
 
+        $toMetricRates = static function (object $agg): array {
+            $tot = max(1, (int) $agg->total);
+            $w   = max(1, (int) $agg->wins);
+            return [
+                'winrate'       => $agg->total > 0 ? ($agg->wins / $tot) * 100 : 50.0,
+                'avg_dmg_dealt' => (float) $agg->avg_dmg_dealt,
+                'avg_dmg_taken' => (float) $agg->avg_dmg_taken,
+                'xtreme_pct'    => $agg->wins > 0 ? ($agg->xtreme_w / $w) * 100 : 0.0,
+                'burst_pct'     => $agg->wins > 0 ? ($agg->burst_w / $w) * 100 : 0.0,
+                'over_pct'      => $agg->wins > 0 ? ($agg->over_w / $w) * 100 : 0.0,
+                'spin_pct'      => $agg->wins > 0 ? ($agg->spin_w / $w) * 100 : 0.0,
+                'burst_risk'    => $agg->total > 0 ? ($agg->burst_suffered / $tot) * 100 : 10.0,
+            ];
+        };
+
         $exact = $aggregateCollection($exactRows);
         $fallback = $aggregateCollection($bladeRows);
-
-        if ($context === 'hub') {
-            if ($exact->total < 3) {
-                $data = $fallback;
-                $precision = 'Por Blade';
-            } else {
-                $data = $exact;
-                $precision = 'Combo Exacto';
-            }
-        } else {
-            $minThreshold = $filterUserId ? 1 : 3;
-            if ($exact->total < $minThreshold) {
-                if ($fallback->total > $exact->total) {
-                    $data = $fallback;
-                    $precision = $filterUserId ? 'Tus datos (Por Blade)' : 'Global (Por Blade)';
-                } else {
-                    $data = $exact;
-                    $precision = $filterUserId ? 'Tus datos (Combo Exacto)' : 'Global (Combo Exacto)';
-                }
-            } else {
-                $data = $exact;
-                $precision = $filterUserId ? 'Tus datos (Combo Exacto)' : 'Global (Combo Exacto)';
-            }
-        }
-
-        $totalMatches = (int) $data->total;
-        $wins         = (int) $data->wins;
-        $losses       = (int) $data->losses;
-        $wr           = $totalMatches > 0 ? round(($wins / max(1, $totalMatches)) * 100, 1) : 50.0;
 
         $extras = array_filter([$over ?? '', $assist ?? ''], fn($v) => $v !== '' && $v !== '-');
         if ($context === 'hub') {
@@ -1587,6 +1679,86 @@ class BeyLabService
             $comboName = trim($blade . $extraStr . ' ' . $ratchet . ' ' . $bit);
             $partsLabel = trim(($over ? "{$over} · " : '') . ($assist ? "{$assist} · " : '') . "{$ratchet} · {$bit}");
         }
+
+        $minThreshold = ($context === 'web' && $filterUserId) ? 1 : 3;
+
+        // Si tenemos datos suficientes del combo exacto (o en modo personal con muestra real), usarlos directo
+        if ($exact->total >= $minThreshold || ($filterUserId && $exact->total > 0)) {
+            $data = $exact;
+            $precision = $filterUserId ? 'Tus datos (Combo Exacto)' : ($context === 'hub' ? 'Combo Exacto' : 'Global (Combo Exacto)');
+            $rates = $toMetricRates($data);
+        } elseif ($filterUserId && $fallback->total > 0) {
+            $data = $fallback;
+            $precision = 'Tus datos (Por Blade)';
+            $rates = $toMetricRates($data);
+        } elseif (!$filterUserId && $partStatsMap !== null && ($ratchet !== '' || $bit !== '')) {
+            // Estimación ponderada inteligente: Blade + Blade&Bit/Blade&Ratchet + Bit Global + Ratchet Global
+            $bladeBitAgg = $bit !== '' ? $aggregateCollection($bladeRows->filter(fn($r) => (string) $r->bit === $bit)) : null;
+            $bladeRatAgg = $ratchet !== '' ? $aggregateCollection($bladeRows->filter(fn($r) => (string) $r->ratchet === $ratchet)) : null;
+            $bitGlobal = $bit !== '' ? ($partStatsMap['bit'][$bit] ?? null) : null;
+            $ratGlobal = $ratchet !== '' ? ($partStatsMap['ratchet'][$ratchet] ?? null) : null;
+
+            $components = [];
+            if ($exact->total > 0) {
+                $components[] = ['w' => 0.35, 'r' => $toMetricRates($exact)];
+            }
+            if ($bladeBitAgg && $bladeBitAgg->total >= 2) {
+                $components[] = ['w' => 0.25, 'r' => $toMetricRates($bladeBitAgg)];
+            }
+            if ($bladeRatAgg && $bladeRatAgg->total >= 2) {
+                $components[] = ['w' => 0.15, 'r' => $toMetricRates($bladeRatAgg)];
+            }
+            if ($fallback->total > 0) {
+                $components[] = ['w' => 0.35, 'r' => $toMetricRates($fallback)];
+            }
+            if ($bitGlobal && ($bitGlobal['total'] ?? 0) > 0) {
+                $components[] = ['w' => 0.35, 'r' => $bitGlobal];
+            }
+            if ($ratGlobal && ($ratGlobal['total'] ?? 0) > 0) {
+                $components[] = ['w' => 0.15, 'r' => $ratGlobal];
+            }
+
+            if (!empty($components)) {
+                $wSum = array_sum(array_column($components, 'w'));
+                $rates = [
+                    'winrate' => 0.0, 'avg_dmg_dealt' => 0.0, 'avg_dmg_taken' => 0.0,
+                    'xtreme_pct' => 0.0, 'burst_pct' => 0.0, 'over_pct' => 0.0,
+                    'spin_pct' => 0.0, 'burst_risk' => 0.0,
+                ];
+                foreach ($components as $comp) {
+                    $nw = $comp['w'] / max(0.001, $wSum);
+                    foreach ($rates as $k => $_) {
+                        $rates[$k] += ($comp['r'][$k] ?? 0.0) * $nw;
+                    }
+                }
+                // Normalizar suma de porcentajes de finalización a 100% si hay wins estimados
+                $finSum = $rates['xtreme_pct'] + $rates['burst_pct'] + $rates['over_pct'] + $rates['spin_pct'];
+                if ($finSum > 0) {
+                    $rates['xtreme_pct'] = ($rates['xtreme_pct'] / $finSum) * 100;
+                    $rates['burst_pct']  = ($rates['burst_pct'] / $finSum) * 100;
+                    $rates['over_pct']   = ($rates['over_pct'] / $finSum) * 100;
+                    $rates['spin_pct']   = ($rates['spin_pct'] / $finSum) * 100;
+                }
+                $data = $exact->total > 0 ? $exact : $fallback;
+                $precision = $exact->total > 0
+                    ? 'Estimado (Combo + Media Piezas)'
+                    : (($bladeBitAgg && $bladeBitAgg->total >= 2) ? 'Estimado (Blade + Bit/Ratchet)' : 'Estimado (Media Piezas)');
+            } else {
+                $data = $fallback;
+                $precision = $context === 'hub' ? 'Por Blade' : 'Global (Por Blade)';
+                $rates = $toMetricRates($data);
+            }
+        } else {
+            $data = $fallback->total > $exact->total ? $fallback : $exact;
+            $precision = $fallback->total > $exact->total
+                ? ($context === 'hub' ? 'Por Blade' : 'Global (Por Blade)')
+                : ($context === 'hub' ? 'Combo Exacto' : 'Global (Combo Exacto)');
+            $rates = $toMetricRates($data);
+        }
+
+        $totalMatches = (int) $data->total;
+        $wins         = (int) $data->wins;
+        $losses       = (int) $data->losses;
 
         $result = [
             'combo'         => $comboName,
@@ -1601,22 +1773,302 @@ class BeyLabService
             'wins'          => $wins,
             'losses'        => $losses,
             'precision'     => $precision,
-            'winrate'       => $wr,
-            'avg_dmg_dealt' => (float) $data->avg_dmg_dealt,
-            'avg_dmg_taken' => (float) $data->avg_dmg_taken,
-            'xtreme_pct'    => $wins > 0 ? round(($data->xtreme_w / $wins) * 100) : 0,
-            'burst_pct'     => $wins > 0 ? round(($data->burst_w / $wins) * 100) : 0,
-            'over_pct'      => $wins > 0 ? round(($data->over_w / $wins) * 100) : 0,
-            'spin_pct'      => $wins > 0 ? round(($data->spin_w / $wins) * 100) : 0,
+            'winrate'       => round($rates['winrate'], 1),
+            'avg_dmg_dealt' => round($rates['avg_dmg_dealt'], 2),
+            'avg_dmg_taken' => round($rates['avg_dmg_taken'], 2),
+            'xtreme_pct'    => (int) round($rates['xtreme_pct']),
+            'burst_pct'     => (int) round($rates['burst_pct']),
+            'over_pct'      => (int) round($rates['over_pct']),
+            'spin_pct'      => (int) round($rates['spin_pct']),
         ];
 
         if ($context === 'web') {
-            $result['burst_risk'] = $totalMatches > 0
-                ? round(($data->burst_suffered / $totalMatches) * 100, 1)
-                : 10.0;
+            $result['burst_risk'] = round($rates['burst_risk'], 1);
         }
 
         return $result;
+    }
+
+    /**
+     * Obtiene estadísticas globales por Ratchet y por Bit para estimar combos sin muestra suficiente.
+     *
+     * @param  array<int, string>  $ratchets
+     * @param  array<int, string>  $bits
+     * @param  string  $eventFilterSql
+     * @param  array<int, mixed>  $eventBindings
+     * @return array{ratchet: array<string, array<string, float|int>>, bit: array<string, array<string, float|int>>}
+     */
+    private function fetchGlobalPartStatsMap(
+        array $ratchets,
+        array $bits,
+        string $eventFilterSql,
+        array $eventBindings
+    ): array {
+        $ratchets = array_values(array_unique(array_filter($ratchets)));
+        $bits = array_values(array_unique(array_filter($bits)));
+        $map = ['ratchet' => [], 'bit' => []];
+
+        $joinEvents = $eventFilterSql !== ''
+            ? 'JOIN tournament_matches tm ON mb.tournament_match_id = tm.id JOIN events e ON tm.event_id = e.id'
+            : '';
+
+        $fetchCol = function (string $col, array $values) use ($joinEvents, $eventFilterSql, $eventBindings): array {
+            if (empty($values)) {
+                return [];
+            }
+            $ph = implode(',', array_fill(0, count($values), '?'));
+            $branchSql = " AND c.{$col} IN ({$ph}) ";
+            $branchBindings = $values;
+            if ($eventFilterSql !== '') {
+                $branchSql .= $eventFilterSql;
+                $branchBindings = array_merge($branchBindings, $eventBindings);
+            }
+            $allBindings = array_merge($branchBindings, $branchBindings);
+
+            $rows = DB::select("
+                SELECT
+                    part_val,
+                    COUNT(*) as total,
+                    SUM(is_win) as wins,
+                    SUM(pts_won) as sum_pts_won,
+                    SUM(pts_lost) as sum_pts_lost,
+                    SUM(CASE WHEN is_win = 1 AND finish_type = 'xtreme' THEN 1 ELSE 0 END) as xtreme_w,
+                    SUM(CASE WHEN is_win = 1 AND finish_type = 'burst' THEN 1 ELSE 0 END) as burst_w,
+                    SUM(CASE WHEN is_win = 1 AND finish_type = 'over' THEN 1 ELSE 0 END) as over_w,
+                    SUM(CASE WHEN is_win = 1 AND finish_type = 'spin' THEN 1 ELSE 0 END) as spin_w,
+                    SUM(CASE WHEN is_loss = 1 AND finish_type = 'burst' THEN 1 ELSE 0 END) as burst_suffered
+                FROM (
+                    SELECT
+                        c.{$col} as part_val,
+                        (mb.winner_id = c.user_id) as is_win,
+                        (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                        CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost,
+                        mb.finish_type
+                    FROM match_battles mb
+                    {$joinEvents}
+                    JOIN tournament_results c ON mb.player1_combo_id = c.id
+                    WHERE mb.winner_id IS NOT NULL AND mb.finish_type IN ('spin','over','burst','xtreme')
+                      {$branchSql}
+                    UNION ALL
+                    SELECT
+                        c.{$col} as part_val,
+                        (mb.winner_id = c.user_id) as is_win,
+                        (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                        CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost,
+                        mb.finish_type
+                    FROM match_battles mb
+                    {$joinEvents}
+                    JOIN tournament_results c ON mb.player2_combo_id = c.id
+                    WHERE mb.winner_id IS NOT NULL AND mb.finish_type IN ('spin','over','burst','xtreme')
+                      {$branchSql}
+                ) t
+                GROUP BY part_val
+            ", $allBindings);
+
+            $out = [];
+            foreach ($rows as $r) {
+                $tot = max(1, (int) $r->total);
+                $w = max(1, (int) $r->wins);
+                $l = max(1, $tot - (int) $r->wins);
+                $out[(string) $r->part_val] = [
+                    'total'         => (int) $r->total,
+                    'winrate'       => ($r->wins / $tot) * 100,
+                    'avg_dmg_dealt' => $r->wins > 0 ? ((float) $r->sum_pts_won / $w) : 0.0,
+                    'avg_dmg_taken' => ($tot - $r->wins) > 0 ? ((float) $r->sum_pts_lost / $l) : 0.0,
+                    'xtreme_pct'    => $r->wins > 0 ? ($r->xtreme_w / $w) * 100 : 0.0,
+                    'burst_pct'     => $r->wins > 0 ? ($r->burst_w / $w) * 100 : 0.0,
+                    'over_pct'      => $r->wins > 0 ? ($r->over_w / $w) * 100 : 0.0,
+                    'spin_pct'      => $r->wins > 0 ? ($r->spin_w / $w) * 100 : 0.0,
+                    'burst_risk'    => ($r->burst_suffered / $tot) * 100,
+                ];
+            }
+            return $out;
+        };
+
+        $map['ratchet'] = $fetchCol('ratchet', $ratchets);
+        $map['bit']     = $fetchCol('bit', $bits);
+
+        return $map;
+    }
+
+    /**
+     * Calcula el "Enfrentamiento Virtual" entre P1 y P2 cruzando:
+     * - Cómo le va a P1 con sus combos contra combos iguales/similares a los de P2.
+     * - Cómo le va a P2 (a la inversa) con sus combos contra combos iguales/similares a los de P1.
+     */
+    private function computeVirtualPlayerMatchup(
+        int $p1Id,
+        int $p2Id,
+        string $p1Name,
+        string $p2Name,
+        array $p1Deck,
+        array $p2Deck
+    ): ?array {
+        if (empty($p1Deck) || empty($p2Deck)) {
+            return null;
+        }
+
+        $fetchPlayerVsCombos = function (int $userId): Collection {
+            $rows = DB::select("
+                SELECT
+                    my_blade, my_ratchet, my_bit,
+                    opp_blade, opp_ratchet, opp_bit,
+                    COUNT(*) as total,
+                    SUM(is_win) as wins
+                FROM (
+                    SELECT
+                        c1.blade as my_blade, c1.ratchet as my_ratchet, c1.bit as my_bit,
+                        c2.blade as opp_blade, c2.ratchet as opp_ratchet, c2.bit as opp_bit,
+                        (mb.winner_id = c1.user_id) as is_win
+                    FROM match_battles mb
+                    JOIN tournament_results c1 ON mb.player1_combo_id = c1.id
+                    JOIN tournament_results c2 ON mb.player2_combo_id = c2.id
+                    WHERE c1.user_id = ? AND mb.winner_id IS NOT NULL AND mb.finish_type IN ('spin','over','burst','xtreme')
+                    UNION ALL
+                    SELECT
+                        c2.blade as my_blade, c2.ratchet as my_ratchet, c2.bit as my_bit,
+                        c1.blade as opp_blade, c1.ratchet as opp_ratchet, c1.bit as opp_bit,
+                        (mb.winner_id = c2.user_id) as is_win
+                    FROM match_battles mb
+                    JOIN tournament_results c1 ON mb.player1_combo_id = c1.id
+                    JOIN tournament_results c2 ON mb.player2_combo_id = c2.id
+                    WHERE c2.user_id = ? AND mb.winner_id IS NOT NULL AND mb.finish_type IN ('spin','over','burst','xtreme')
+                ) sub
+                GROUP BY my_blade, my_ratchet, my_bit, opp_blade, opp_ratchet, opp_bit
+            ", [$userId, $userId]);
+
+            return collect($rows);
+        };
+
+        $evalUserPerspective = function (Collection $rows, array $myCombo, array $oppCombo): array {
+            $myB = (string) ($myCombo['blade'] ?? '');
+            $myR = (string) ($myCombo['ratchet'] ?? '');
+            $myBt = (string) ($myCombo['bit'] ?? '');
+            $opB = (string) ($oppCombo['blade'] ?? '');
+            $opR = (string) ($oppCombo['ratchet'] ?? '');
+            $opBt = (string) ($oppCombo['bit'] ?? '');
+
+            // 1. Exacto vs Exacto
+            $exact = $rows->filter(fn($r) =>
+                (string) $r->my_blade === $myB && (string) $r->my_ratchet === $myR && (string) $r->my_bit === $myBt
+                && (string) $r->opp_blade === $opB && (string) $r->opp_ratchet === $opR && (string) $r->opp_bit === $opBt
+            );
+            $exTot = (int) $exact->sum('total');
+            if ($exTot >= 2) {
+                $exWin = (int) $exact->sum('wins');
+                return ['wr' => round(($exWin / $exTot) * 100, 1), 'matches' => $exTot, 'wins' => $exWin, 'level' => 'Exacto'];
+            }
+
+            // 2. Mi combo vs Blade+Bit del rival (similares)
+            $simBit = $rows->filter(fn($r) =>
+                (string) $r->my_blade === $myB && (string) $r->my_bit === $myBt
+                && (string) $r->opp_blade === $opB && (string) $r->opp_bit === $opBt
+            );
+            $sbTot = (int) $simBit->sum('total');
+            if ($sbTot >= 2) {
+                $sbWin = (int) $simBit->sum('wins');
+                return ['wr' => round(($sbWin / $sbTot) * 100, 1), 'matches' => $sbTot, 'wins' => $sbWin, 'level' => 'Similar (Blade+Bit)'];
+            }
+
+            // 3. Mi Blade vs Blade rival
+            $simBlade = $rows->filter(fn($r) => (string) $r->my_blade === $myB && (string) $r->opp_blade === $opB);
+            $blTot = (int) $simBlade->sum('total');
+            if ($blTot >= 1) {
+                $blWin = (int) $simBlade->sum('wins');
+                return ['wr' => round(($blWin / $blTot) * 100, 1), 'matches' => $blTot, 'wins' => $blWin, 'level' => 'Por Blade'];
+            }
+
+            return ['wr' => null, 'matches' => 0, 'wins' => 0, 'level' => 'Sin datos'];
+        };
+
+        $p1Rows = $fetchPlayerVsCombos($p1Id);
+        $p2Rows = $fetchPlayerVsCombos($p2Id);
+
+        // Fallback global para pares sin datos personales
+        $allBlades = collect(array_merge($p1Deck, $p2Deck))->pluck('blade')->filter()->unique()->values()->all();
+        $allRatchets = collect(array_merge($p1Deck, $p2Deck))->pluck('ratchet')->filter()->unique()->values()->all();
+        $allBits = collect(array_merge($p1Deck, $p2Deck))->pluck('bit')->filter()->unique()->values()->all();
+        $globalRows = $this->fetchGroupedStatsByBlades($allBlades, null, '', []);
+        $partMap = $this->fetchGlobalPartStatsMap($allRatchets, $allBits, '', []);
+        $h2hGlobal = $this->fetchGroupedH2HRows($allBlades, $allBlades, '', []);
+
+        $p1Stats = array_values(array_filter(array_map(fn($c) => $this->computeComboStatFromGrouped($c, $globalRows, 'web', null, $partMap), $p1Deck)));
+        $p2Stats = array_values(array_filter(array_map(fn($c) => $this->computeComboStatFromGrouped($c, $globalRows, 'web', null, $partMap), $p2Deck)));
+
+        $matrix = [];
+        $totalSum = 0.0;
+        $pairCount = 0;
+        $p1OrderCandidates = [];
+
+        foreach ($p1Deck as $i => $c1) {
+            $row = [];
+            $rowSum = 0.0;
+            $c1Stat = $p1Stats[$i] ?? null;
+            foreach ($p2Deck as $j => $c2) {
+                $c2Stat = $p2Stats[$j] ?? null;
+                $p1Persp = $evalUserPerspective($p1Rows, $c1, $c2);
+                $p2Persp = $evalUserPerspective($p2Rows, $c2, $c1);
+
+                $globalDuel = ($c1Stat && $c2Stat)
+                    ? $this->resolveHeadToHeadFromRows($c1Stat, $c2Stat, $h2hGlobal, 'web', 'global_vs_global')
+                    : ['winrate' => 50.0, 'matches' => 0, 'source' => 'Estimado'];
+
+                $wSum = 0.0;
+                $accWr = 0.0;
+                if ($p1Persp['wr'] !== null) {
+                    $w = 1.0 + min(2.0, $p1Persp['matches'] * 0.2);
+                    $accWr += $p1Persp['wr'] * $w;
+                    $wSum += $w;
+                }
+                if ($p2Persp['wr'] !== null) {
+                    $w = 1.0 + min(2.0, $p2Persp['matches'] * 0.2);
+                    $accWr += (100.0 - $p2Persp['wr']) * $w;
+                    $wSum += $w;
+                }
+                if ($wSum > 0) {
+                    // Mezcla ligera (20%) con el dato global para suavizar muestras pequeñas
+                    $virtualWr = round((($accWr / $wSum) * 0.80) + ($globalDuel['winrate'] * 0.20), 1);
+                    $source = 'Virtual (' . $p1Persp['matches'] . ' vs ' . $p2Persp['matches'] . ' lances)';
+                } else {
+                    $virtualWr = $globalDuel['winrate'];
+                    $source = $globalDuel['source'];
+                }
+
+                $row[] = [
+                    'p1_combo' => trim(($c1['blade'] ?? '') . ' ' . ($c1['ratchet'] ?? '') . ' ' . ($c1['bit'] ?? '')),
+                    'p2_combo' => trim(($c2['blade'] ?? '') . ' ' . ($c2['ratchet'] ?? '') . ' ' . ($c2['bit'] ?? '')),
+                    'winrate'  => $virtualWr,
+                    'p1_hist'  => $p1Persp,
+                    'p2_hist'  => $p2Persp,
+                    'source'   => $source,
+                ];
+                $rowSum += $virtualWr;
+                $totalSum += $virtualWr;
+                $pairCount++;
+            }
+            $avgRow = count($p2Deck) > 0 ? round($rowSum / count($p2Deck), 1) : 50.0;
+            $p1OrderCandidates[] = [
+                'combo' => trim(($c1['blade'] ?? '') . ' ' . ($c1['ratchet'] ?? '') . ' ' . ($c1['bit'] ?? '')),
+                'avg_wr' => $avgRow,
+            ];
+            $matrix[] = $row;
+        }
+
+        usort($p1OrderCandidates, fn($a, $b) => $b['avg_wr'] <=> $a['avg_wr']);
+        $p1VirtualWr = $pairCount > 0 ? round($totalSum / $pairCount, 1) : 50.0;
+
+        return [
+            'p1_name'           => $p1Name,
+            'p2_name'           => $p2Name,
+            'p1_virtual_wr'     => $p1VirtualWr,
+            'p2_virtual_wr'     => round(100.0 - $p1VirtualWr, 1),
+            'p1_deck'           => array_map(fn($c) => trim(($c['blade'] ?? '') . ' ' . ($c['ratchet'] ?? '') . ' ' . ($c['bit'] ?? '')), $p1Deck),
+            'p2_deck'           => array_map(fn($c) => trim(($c['blade'] ?? '') . ' ' . ($c['ratchet'] ?? '') . ' ' . ($c['bit'] ?? '')), $p2Deck),
+            'recommended_order' => $p1OrderCandidates,
+            'matrix'            => $matrix,
+        ];
     }
 
     /**
@@ -1859,20 +2311,33 @@ class BeyLabService
                 ROUND((SUM(is_winner) / GREATEST(COUNT(*), 1)) * 100, 1) as winrate,
                 {$metaScoreSql} as meta_score,
                 ROUND(IFNULL(SUM(points_won) / NULLIF(SUM(is_winner), 0), 0), 2) as avg_dmg,
+                ROUND(IFNULL(SUM(points_lost) / NULLIF(SUM(is_loser), 0), 0), 2) as avg_dmg_lost,
+                ROUND(SUM(points_won) / GREATEST(COUNT(*), 1), 2) as nap_ofensivo,
+                ROUND(SUM(points_lost) / GREATEST(COUNT(*), 1), 2) as nap_defensivo,
+                ROUND((SUM(points_won) - SUM(points_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto,
                 SUM(xtreme_wins) as xtremes,
                 SUM(burst_wins) as bursts,
                 SUM(over_wins) as overs,
-                SUM(spin_wins) as spins
+                SUM(spin_wins) as spins,
+                SUM(xtreme_losses) as xtreme_losses,
+                SUM(burst_losses) as burst_losses,
+                SUM(over_losses) as over_losses,
+                SUM(spin_losses) as spin_losses
             FROM (
                 SELECT 
                     c.{$colName} as part_name,
                     (mb.winner_id = c.user_id) as is_winner,
                     (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loser,
                     CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_won,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_lost,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_wins,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_wins,
-                    CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins
+                    CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_losses
                 FROM match_battles mb
                 JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                 JOIN events e ON tm.event_id = e.id
@@ -1884,10 +2349,15 @@ class BeyLabService
                     (mb.winner_id = c.user_id) as is_winner,
                     (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loser,
                     CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_won,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_lost,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_wins,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_wins,
                     CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_wins,
-                    CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins
+                    CASE WHEN mb.winner_id = c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_wins,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'xtreme' THEN 1 ELSE 0 END as xtreme_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'burst' THEN 1 ELSE 0 END as burst_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'over' THEN 1 ELSE 0 END as over_losses,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.finish_type = 'spin' THEN 1 ELSE 0 END as spin_losses
                 FROM match_battles mb
                 JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
                 JOIN events e ON tm.event_id = e.id
@@ -1896,9 +2366,31 @@ class BeyLabService
             ) as p_uni
             GROUP BY part_name
             HAVING total_partidas >= ?
-            ORDER BY meta_score DESC, total_partidas DESC
-            LIMIT 60
+            ORDER BY nap_neto DESC, meta_score DESC, total_partidas DESC
+            LIMIT 80
         ", $partBindings);
+
+        $eloParts = $this->getSeasonEloRatings()['parts'][$colName] ?? [];
+        foreach ($rows as &$r) {
+            $eloScore = $eloParts[$r->part_name]['score'] ?? 50.0;
+            $r->elo_score = $eloScore;
+            $r->perfil_nap = $this->classifyComboProfile(
+                (float) $r->nap_ofensivo,
+                (float) $r->nap_defensivo,
+                (float) $r->nap_neto,
+                (int) $r->total_partidas
+            );
+            // Tier Score unificado: Elo ajustado por rival (base 50) + NAP Neto ponderado + leve confianza por volumen
+            $volBonus = min(4.0, log10(((int) $r->total_partidas) + 1) * 1.5);
+            $r->tier_score = round($eloScore + ((float) $r->nap_neto * 18.0) + $volBonus, 2);
+        }
+        unset($r);
+
+        usort($rows, function ($a, $b) {
+            $cmp = ($b->tier_score <=> $a->tier_score);
+            return $cmp !== 0 ? $cmp : ((int) $b->total_partidas <=> (int) $a->total_partidas);
+        });
+        $rows = array_slice($rows, 0, 60);
 
         $totalRows = count($rows);
         foreach ($rows as $idx => &$r) {
@@ -2182,7 +2674,7 @@ class BeyLabService
     private function getRecentTournamentsList(array $filters): Collection
     {
         $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
-        $cacheKey = 'beylab:recent_tourneys:' . $seasonStart . ':' . md5(json_encode($filters));
+        $cacheKey = 'beylab:recent_tourneys:v2:' . $seasonStart . ':' . md5(json_encode($filters));
 
         return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($filters) {
             $tipoEvento  = $filters['tipo_evento'] ?? null;
@@ -2220,6 +2712,12 @@ class BeyLabService
                 $torneosQuery->whereDate('e.date', '<=', $fechaFin);
             }
 
+            $monthsEs = [
+                1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+                5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+                9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre',
+            ];
+
             return $torneosQuery
                 ->select(
                     'e.id',
@@ -2232,8 +2730,19 @@ class BeyLabService
                 )
                 ->orderBy('e.date', 'desc')
                 ->orderBy('e.id', 'desc')
-                ->limit(10)
-                ->get();
+                ->limit(250)
+                ->get()
+                ->map(function ($ev) use ($monthsEs) {
+                    try {
+                        $dt = Carbon::parse($ev->date);
+                        $ev->month_key = $dt->format('Y-m');
+                        $ev->month_label = ($monthsEs[(int) $dt->format('n')] ?? $dt->format('F')) . ' ' . $dt->format('Y');
+                    } catch (\Throwable $e) {
+                        $ev->month_key = '0000-00';
+                        $ev->month_label = 'Sin fecha';
+                    }
+                    return $ev;
+                });
         });
     }
 
@@ -2299,5 +2808,466 @@ class BeyLabService
         }
 
         return $grouped;
+    }
+
+    /**
+     * Obtiene combos más usados, mejores combos (por NAP Neto y WR) y último deck S3 para varios jugadores.
+     *
+     * @param  array<int, int>  $userIds
+     * @return array<int, array{most_used: array<int, array<string, mixed>>, best_combos: array<int, array<string, mixed>>, last_deck: array<int, string>}>
+     */
+    private function fetchSeasonComboBreakdownForPlayers(array $userIds): array
+    {
+        $out = [];
+        foreach ($userIds as $uid) {
+            $out[$uid] = ['most_used' => [], 'best_combos' => [], 'last_deck' => []];
+        }
+        if (empty($userIds)) {
+            return $out;
+        }
+
+        $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
+        $placeholders = implode(',', array_fill(0, count($userIds), '?'));
+        $bindings = array_merge($userIds, [$seasonStart], $userIds, [$seasonStart]);
+
+        $rows = DB::select("
+            SELECT
+                uid,
+                blade,
+                ratchet,
+                bit,
+                COUNT(*) as battles,
+                SUM(is_win) as wins,
+                SUM(is_loss) as losses,
+                ROUND((SUM(is_win) / GREATEST(COUNT(*), 1)) * 100, 1) as winrate,
+                ROUND(SUM(pts_won) / GREATEST(COUNT(*), 1), 2) as nap_ofensivo,
+                ROUND(SUM(pts_lost) / GREATEST(COUNT(*), 1), 2) as nap_defensivo,
+                ROUND((SUM(pts_won) - SUM(pts_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto
+            FROM (
+                SELECT
+                    c.user_id as uid, c.blade, c.ratchet, c.bit,
+                    (mb.winner_id = c.user_id) as is_win,
+                    (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                    CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost
+                FROM match_battles mb
+                JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                JOIN events e ON tm.event_id = e.id
+                JOIN tournament_results c ON mb.player1_combo_id = c.id
+                WHERE c.user_id IN ({$placeholders})
+                  AND e.date >= ?
+                  AND mb.winner_id IS NOT NULL
+                  AND mb.finish_type IN ('spin','over','burst','xtreme')
+                  AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%' AND c.blade != 'DESCONOCIDO'
+                UNION ALL
+                SELECT
+                    c.user_id as uid, c.blade, c.ratchet, c.bit,
+                    (mb.winner_id = c.user_id) as is_win,
+                    (mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL) as is_loss,
+                    CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_won,
+                    CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as pts_lost
+                FROM match_battles mb
+                JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                JOIN events e ON tm.event_id = e.id
+                JOIN tournament_results c ON mb.player2_combo_id = c.id
+                WHERE c.user_id IN ({$placeholders})
+                  AND e.date >= ?
+                  AND mb.winner_id IS NOT NULL
+                  AND mb.finish_type IN ('spin','over','burst','xtreme')
+                  AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%' AND c.blade != 'DESCONOCIDO'
+            ) as p_combos
+            GROUP BY uid, blade, ratchet, bit
+        ", $bindings);
+
+        $byUser = [];
+        foreach ($rows as $r) {
+            $uid = (int) $r->uid;
+            $byUser[$uid][] = [
+                'combo'         => trim("{$r->blade} {$r->ratchet} {$r->bit}"),
+                'battles'       => (int) $r->battles,
+                'wins'          => (int) $r->wins,
+                'losses'        => (int) $r->losses,
+                'winrate'       => (float) $r->winrate,
+                'nap_ofensivo'  => (float) $r->nap_ofensivo,
+                'nap_defensivo' => (float) $r->nap_defensivo,
+                'nap_neto'      => (float) $r->nap_neto,
+            ];
+        }
+
+        foreach ($userIds as $uid) {
+            $list = $byUser[$uid] ?? [];
+
+            $mostUsed = $list;
+            usort($mostUsed, fn($a, $b) => ($b['battles'] <=> $a['battles']) ?: ($b['winrate'] <=> $a['winrate']));
+            $out[$uid]['most_used'] = array_slice($mostUsed, 0, 4);
+
+            $bestPool = array_values(array_filter($list, fn($c) => $c['battles'] >= 3));
+            if (empty($bestPool)) {
+                $bestPool = $list;
+            }
+            usort($bestPool, function ($a, $b) {
+                $cmp = ($b['nap_neto'] <=> $a['nap_neto']);
+                if ($cmp === 0) {
+                    $cmp = ($b['winrate'] <=> $a['winrate']);
+                }
+                return $cmp !== 0 ? $cmp : ($b['battles'] <=> $a['battles']);
+            });
+            $out[$uid]['best_combos'] = array_slice($bestPool, 0, 4);
+
+            $lastEventId = DB::table('tournament_results as tr')
+                ->join('events as e', 'tr.event_id', '=', 'e.id')
+                ->where('tr.user_id', $uid)
+                ->where('e.date', '>=', $seasonStart)
+                ->whereNotNull('tr.blade')
+                ->where('tr.blade', 'NOT LIKE', '%Selecciona%')
+                ->orderByDesc('e.date')
+                ->orderByDesc('tr.id')
+                ->value('tr.event_id');
+
+            if ($lastEventId) {
+                $out[$uid]['last_deck'] = DB::table('tournament_results')
+                    ->where('user_id', $uid)
+                    ->where('event_id', $lastEventId)
+                    ->whereNotNull('blade')
+                    ->where('blade', 'NOT LIKE', '%Selecciona%')
+                    ->orderBy('id', 'asc')
+                    ->take(3)
+                    ->get(['blade', 'ratchet', 'bit'])
+                    ->map(fn($d) => trim("{$d->blade} {$d->ratchet} {$d->bit}"))
+                    ->values()
+                    ->all();
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Clasifica el perfil de un combo/pieza a partir de su NAP Ofensivo, Defensivo y Neto.
+     *
+     * @return array{code: string, label: string, color: string}
+     */
+    public function classifyComboProfile(float $napOff, float $napDef, float $napNet, int $totalPartidas): array
+    {
+        if ($totalPartidas < 10) {
+            return ['code' => 'muestra_baja', 'label' => 'MUESTRA BAJA', 'color' => 'secondary'];
+        }
+        if ($napNet < 0) {
+            return ['code' => 'inestable', 'label' => 'EN ROJO', 'color' => 'danger'];
+        }
+        if ($napOff >= 0.85 && $napDef >= 0.60) {
+            return ['code' => 'glass_cannon', 'label' => 'CAÑÓN DE CRISTAL', 'color' => 'warning'];
+        }
+        if ($napDef <= 0.45 && $napOff < 0.85) {
+            return ['code' => 'muro', 'label' => 'MURO', 'color' => 'info'];
+        }
+        if ($napOff >= 0.85 && $napDef < 0.60) {
+            return ['code' => 'dominante', 'label' => 'DOMINANTE', 'color' => 'success'];
+        }
+
+        return ['code' => 'equilibrado', 'label' => 'EQUILIBRADO', 'color' => 'primary'];
+    }
+
+    /**
+     * Calcula y cachea el Rating Elo ajustado por fuerza del rival (ponderado por puntos del finish 1-3)
+     * para combos y piezas de la temporada actual, con suavizado bayesiano por piezas (k = 20) y escala 0-100.
+     *
+     * @return array{combos: array<string, array{rating: float, score: float, games: int}>, parts: array<string, array<string, array{rating: float, score: float, games: int}>>}
+     */
+    public function getSeasonEloRatings(): array
+    {
+        $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
+        $cacheKey = "beylab:season_elo:v1:{$seasonStart}";
+
+        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($seasonStart) {
+            $battles = DB::select("
+                SELECT
+                    mb.winner_id,
+                    mb.finish_type,
+                    mb.points_awarded,
+                    c1.user_id as p1_uid,
+                    c1.blade as b1, c1.ratchet as r1, c1.bit as bit1, c1.over_blade as ob1, c1.assist_blade as ab1,
+                    c2.user_id as p2_uid,
+                    c2.blade as b2, c2.ratchet as r2, c2.bit as bit2, c2.over_blade as ob2, c2.assist_blade as ab2
+                FROM match_battles mb
+                JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                JOIN events e ON tm.event_id = e.id
+                JOIN tournament_results c1 ON mb.player1_combo_id = c1.id
+                JOIN tournament_results c2 ON mb.player2_combo_id = c2.id
+                WHERE e.date >= ?
+                  AND mb.winner_id IS NOT NULL
+                  AND mb.finish_type IN ('spin','over','burst','xtreme')
+                  AND c1.blade IS NOT NULL AND c1.blade NOT LIKE '%Selecciona%' AND c1.blade != 'DESCONOCIDO'
+                  AND c2.blade IS NOT NULL AND c2.blade NOT LIKE '%Selecciona%' AND c2.blade != 'DESCONOCIDO'
+                ORDER BY e.date ASC, mb.id ASC
+            ", [$seasonStart]);
+
+            $comboRatings = [];
+            $comboGames = [];
+            $partRatings = [
+                'blade'        => [],
+                'ratchet'      => [],
+                'bit'          => [],
+                'over_blade'   => [],
+                'assist_blade' => [],
+            ];
+            $partGames = [
+                'blade'        => [],
+                'ratchet'      => [],
+                'bit'          => [],
+                'over_blade'   => [],
+                'assist_blade' => [],
+            ];
+
+            $kBase = 16.0;
+            $validPart = static function (?string $val): bool {
+                if ($val === null) {
+                    return false;
+                }
+                $v = trim($val);
+                return $v !== '' && $v !== '-' && stripos($v, 'Selecciona') === false && $v !== 'DESCONOCIDO';
+            };
+
+            foreach ($battles as $row) {
+                $p1Won = ((int) $row->winner_id === (int) $row->p1_uid);
+                $p2Won = ((int) $row->winner_id === (int) $row->p2_uid);
+                if (!$p1Won && !$p2Won) {
+                    continue;
+                }
+
+                $pts = (int) $row->points_awarded;
+                if ($pts < 1 || $pts > 3) {
+                    $pts = $row->finish_type === 'xtreme' ? 3 : (in_array($row->finish_type, ['over', 'burst'], true) ? 2 : 1);
+                }
+
+                $k1 = trim($row->b1 . ' ' . $row->r1 . ' ' . $row->bit1);
+                $k2 = trim($row->b2 . ' ' . $row->r2 . ' ' . $row->bit2);
+
+                $r1 = $comboRatings[$k1] ?? 1500.0;
+                $r2 = $comboRatings[$k2] ?? 1500.0;
+                $e1 = 1.0 / (1.0 + pow(10.0, ($r2 - $r1) / 400.0));
+                $s1 = $p1Won ? 1.0 : 0.0;
+
+                $delta = $kBase * $pts * ($s1 - $e1);
+                $comboRatings[$k1] = $r1 + $delta;
+                $comboRatings[$k2] = $r2 - $delta;
+                $comboGames[$k1] = ($comboGames[$k1] ?? 0) + 1;
+                $comboGames[$k2] = ($comboGames[$k2] ?? 0) + 1;
+
+                $partPairs = [
+                    'blade'        => [$row->b1, $row->b2],
+                    'ratchet'      => [$row->r1, $row->r2],
+                    'bit'          => [$row->bit1, $row->bit2],
+                    'over_blade'   => [$row->ob1, $row->ob2],
+                    'assist_blade' => [$row->ab1, $row->ab2],
+                ];
+
+                foreach ($partPairs as $col => [$v1, $v2]) {
+                    if (!$validPart($v1) || !$validPart($v2)) {
+                        continue;
+                    }
+                    $pr1 = $partRatings[$col][$v1] ?? 1500.0;
+                    $pr2 = $partRatings[$col][$v2] ?? 1500.0;
+                    $pe1 = 1.0 / (1.0 + pow(10.0, ($pr2 - $pr1) / 400.0));
+                    $pDelta = ($kBase * 0.75) * $pts * ($s1 - $pe1);
+                    $partRatings[$col][$v1] = $pr1 + $pDelta;
+                    $partRatings[$col][$v2] = $pr2 - $pDelta;
+                    $partGames[$col][$v1] = ($partGames[$col][$v1] ?? 0) + 1;
+                    $partGames[$col][$v2] = ($partGames[$col][$v2] ?? 0) + 1;
+                }
+            }
+
+            $outParts = [];
+            foreach ($partRatings as $col => $map) {
+                $outParts[$col] = [];
+                foreach ($map as $partName => $rating) {
+                    $games = $partGames[$col][$partName] ?? 0;
+                    $rFinal = ($games * $rating + 10.0 * 1500.0) / ($games + 10.0);
+                    $score = round(100.0 / (1.0 + pow(10.0, (1500.0 - $rFinal) / 400.0)), 1);
+                    $outParts[$col][$partName] = [
+                        'rating' => round($rFinal, 1),
+                        'score'  => $score,
+                        'games'  => $games,
+                    ];
+                }
+            }
+
+            $outCombos = [];
+            $priorK = 20.0;
+            foreach ($comboRatings as $comboKey => $rating) {
+                $n = $comboGames[$comboKey] ?? 0;
+                $parts = explode(' ', $comboKey);
+                $bit = count($parts) >= 3 ? array_pop($parts) : null;
+                $ratchet = count($parts) >= 2 ? array_pop($parts) : null;
+                $blade = implode(' ', $parts);
+
+                $pieceScores = [];
+                if ($blade && isset($partRatings['blade'][$blade])) {
+                    $pieceScores[] = $partRatings['blade'][$blade];
+                }
+                if ($ratchet && isset($partRatings['ratchet'][$ratchet])) {
+                    $pieceScores[] = $partRatings['ratchet'][$ratchet];
+                }
+                if ($bit && isset($partRatings['bit'][$bit])) {
+                    $pieceScores[] = $partRatings['bit'][$bit];
+                }
+
+                $rPiezas = !empty($pieceScores) ? (array_sum($pieceScores) / count($pieceScores)) : 1500.0;
+                $rFinal = ($n * $rating + $priorK * $rPiezas) / ($n + $priorK);
+                $score = round(100.0 / (1.0 + pow(10.0, (1500.0 - $rFinal) / 400.0)), 1);
+
+                $outCombos[$comboKey] = [
+                    'rating' => round($rFinal, 1),
+                    'score'  => $score,
+                    'games'  => $n,
+                ];
+            }
+
+            return [
+                'combos' => $outCombos,
+                'parts'  => $outParts,
+            ];
+        });
+    }
+
+    /**
+     * Obtiene los decks de un Blader (último deck, más usado o top 3 por stats S3) para enfrentarlos en BeyLab Pro.
+     *
+     * @return array<string, mixed>
+     */
+    public function getPlayerDecksForLab(int $userId, string $source = 'last'): array
+    {
+        $user = \App\Models\User::with(['profile.region'])->find($userId);
+        if (!$user) {
+            return ['success' => false, 'message' => 'Blader no encontrado.'];
+        }
+
+        $seasonStart = (string) config('sbbl.season_start', '2026-09-01');
+        $deck = [];
+
+        if ($source === 'most_used') {
+            $rows = DB::table('tournament_results as tr')
+                ->join('events as e', 'tr.event_id', '=', 'e.id')
+                ->where('tr.user_id', $userId)
+                ->where('e.date', '>=', $seasonStart)
+                ->whereNotNull('tr.blade')
+                ->where('tr.blade', 'NOT LIKE', '%Selecciona%')
+                ->select(
+                    'tr.blade',
+                    'tr.over_blade',
+                    'tr.assist_blade',
+                    'tr.ratchet',
+                    'tr.bit',
+                    DB::raw('COUNT(*) as uses')
+                )
+                ->groupBy('tr.blade', 'tr.over_blade', 'tr.assist_blade', 'tr.ratchet', 'tr.bit')
+                ->orderByDesc('uses')
+                ->limit(3)
+                ->get();
+
+            foreach ($rows as $r) {
+                $deck[] = [
+                    'blade'        => $r->blade,
+                    'over_blade'   => ($r->over_blade && $r->over_blade !== '-') ? $r->over_blade : '',
+                    'assist_blade' => ($r->assist_blade && $r->assist_blade !== '-') ? $r->assist_blade : '',
+                    'ratchet'      => $r->ratchet ?? '',
+                    'bit'          => $r->bit ?? '',
+                ];
+            }
+        } elseif ($source === 'best_stats') {
+            $rows = DB::select("
+                SELECT
+                    blade, over_blade, assist_blade, ratchet, bit,
+                    COUNT(*) as total,
+                    ROUND((SUM(points_won) - SUM(points_lost)) / GREATEST(COUNT(*), 1), 2) as nap_neto,
+                    ROUND((SUM(is_winner) / GREATEST(COUNT(*), 1)) * 100, 1) as winrate
+                FROM (
+                    SELECT
+                        c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit,
+                        (mb.winner_id = c.user_id) as is_winner,
+                        CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_won,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_lost
+                    FROM match_battles mb
+                    JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                    JOIN events e ON tm.event_id = e.id
+                    JOIN tournament_results c ON mb.player1_combo_id = c.id
+                    WHERE c.user_id = ? AND e.date >= ? AND mb.winner_id IS NOT NULL
+                      AND mb.finish_type IN ('spin','over','burst','xtreme')
+                      AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%'
+                    UNION ALL
+                    SELECT
+                        c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit,
+                        (mb.winner_id = c.user_id) as is_winner,
+                        CASE WHEN mb.winner_id = c.user_id THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_won,
+                        CASE WHEN mb.winner_id != c.user_id AND mb.winner_id IS NOT NULL THEN LEAST(3, GREATEST(1, mb.points_awarded)) ELSE 0 END as points_lost
+                    FROM match_battles mb
+                    JOIN tournament_matches tm ON mb.tournament_match_id = tm.id
+                    JOIN events e ON tm.event_id = e.id
+                    JOIN tournament_results c ON mb.player2_combo_id = c.id
+                    WHERE c.user_id = ? AND e.date >= ? AND mb.winner_id IS NOT NULL
+                      AND mb.finish_type IN ('spin','over','burst','xtreme')
+                      AND c.blade IS NOT NULL AND c.blade NOT LIKE '%Selecciona%'
+                ) as u_stats
+                GROUP BY blade, over_blade, assist_blade, ratchet, bit
+                HAVING total >= 1
+                ORDER BY nap_neto DESC, winrate DESC, total DESC
+                LIMIT 3
+            ", [$userId, $seasonStart, $userId, $seasonStart]);
+
+            foreach ($rows as $r) {
+                $deck[] = [
+                    'blade'        => $r->blade,
+                    'over_blade'   => ($r->over_blade && $r->over_blade !== '-') ? $r->over_blade : '',
+                    'assist_blade' => ($r->assist_blade && $r->assist_blade !== '-') ? $r->assist_blade : '',
+                    'ratchet'      => $r->ratchet ?? '',
+                    'bit'          => $r->bit ?? '',
+                ];
+            }
+        } else {
+            // 'last': último deck registrado en la temporada
+            $lastEventId = DB::table('tournament_results as tr')
+                ->join('events as e', 'tr.event_id', '=', 'e.id')
+                ->where('tr.user_id', $userId)
+                ->where('e.date', '>=', $seasonStart)
+                ->whereNotNull('tr.blade')
+                ->where('tr.blade', 'NOT LIKE', '%Selecciona%')
+                ->orderByDesc('e.date')
+                ->orderByDesc('tr.id')
+                ->value('tr.event_id');
+
+            if ($lastEventId) {
+                $rows = DB::table('tournament_results')
+                    ->where('user_id', $userId)
+                    ->where('event_id', $lastEventId)
+                    ->whereNotNull('blade')
+                    ->where('blade', 'NOT LIKE', '%Selecciona%')
+                    ->orderBy('id', 'asc')
+                    ->take(3)
+                    ->get();
+
+                foreach ($rows as $r) {
+                    $deck[] = [
+                        'blade'        => $r->blade,
+                        'over_blade'   => ($r->over_blade && $r->over_blade !== '-') ? $r->over_blade : '',
+                        'assist_blade' => ($r->assist_blade && $r->assist_blade !== '-') ? $r->assist_blade : '',
+                        'ratchet'      => $r->ratchet ?? '',
+                        'bit'          => $r->bit ?? '',
+                    ];
+                }
+            }
+        }
+
+        return [
+            'success' => true,
+            'source'  => $source,
+            'player'  => [
+                'id'          => $user->id,
+                'name'        => $user->name,
+                'profile_url' => $user->public_profile_url,
+                'avatar_url'  => $user->profile->avatar_url ?? asset('storage/upload-profiles/Base/DranDagger.webp'),
+                'region'      => $user->profile && $user->profile->region ? $user->profile->region->name : 'España',
+            ],
+            'deck'    => $deck,
+        ];
     }
 }

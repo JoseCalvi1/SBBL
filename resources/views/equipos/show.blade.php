@@ -332,7 +332,11 @@
 
                         {{-- Cuerpo --}}
                         <div class="agent-body">
-                            <div class="agent-name">{{ $miembro->name }}</div>
+                            <div class="agent-name">
+                                <a href="{{ $miembro->public_profile_url }}" class="text-decoration-none text-white" title="Ver perfil de {{ $miembro->name }}">
+                                    {{ $miembro->name }} <i class="fas fa-external-link-alt ms-1" style="font-size: 0.65em; opacity: 0.7;"></i>
+                                </a>
+                            </div>
                             <div class="agent-role"><i class="fas fa-map-pin me-1"></i> {{ $profile->region->name ?? 'SIN ASIGNAR' }}</div>
 
                             {{-- Botones de Acción --}}

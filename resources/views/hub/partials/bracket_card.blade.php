@@ -95,29 +95,51 @@
     @php
         $p1Aura = (!$isTeam && $p1Id && isset($auraTiers[$p1Id])) ? $auraTiers[$p1Id] : null;
         $p2Aura = (!$isTeam && $p2Id && isset($auraTiers[$p2Id])) ? $auraTiers[$p2Id] : null;
+        $p1Url  = (!$isTeam && $p1Id && isset($match->player1) && $match->player1) ? $match->player1->public_profile_url : null;
+        $p2Url  = (!$isTeam && $p2Id && isset($match->player2) && $match->player2) ? $match->player2->public_profile_url : null;
     @endphp
     <div class="flex justify-between items-center px-2.5 py-1.5 border-b border-gray-800/80 {{ $w1 ? $bgWinner : '' }}">
-        <span class="text-[11px] font-bold truncate pr-2 {{ $w1 ? 'text-white' : ($p1Id ? 'text-gray-300' : $placeholderColor) }}">
-            @if($w1)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif
-            @if($p1Aura)
-                @include('partials.aura-name', ['name' => $p1, 'tier' => $p1Aura])
+        <span class="text-[11px] font-bold truncate pr-2 {{ $w1 ? 'text-white' : ($p1Id ? 'text-gray-300' : $placeholderColor) }} flex items-center gap-1 min-w-0">
+            @if($w1)<i class="fas fa-caret-right {{ $caretColor }} mr-0.5 shrink-0"></i>@endif
+            @if($p1Url)
+                <a href="{{ $p1Url }}" target="_blank" onclick="event.stopPropagation();" class="truncate hover:text-cyan-300 transition-colors" title="Ver perfil y stats S3 de {{ $p1Name }}">
+                    @if($p1Aura)
+                        @include('partials.aura-name', ['name' => $p1, 'tier' => $p1Aura])
+                    @else
+                        {{ $p1 }}
+                    @endif
+                </a>
             @else
-                {{ $p1 }}
+                @if($p1Aura)
+                    @include('partials.aura-name', ['name' => $p1, 'tier' => $p1Aura])
+                @else
+                    {{ $p1 }}
+                @endif
             @endif
         </span>
-        <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded {{ $w1 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s1 }}</span>
+        <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded shrink-0 {{ $w1 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s1 }}</span>
     </div>
     
     <!-- Jugador 2 -->
     <div class="flex justify-between items-center px-2.5 py-1.5 {{ $w2 ? $bgWinner : '' }}">
-        <span class="text-[11px] font-bold truncate pr-2 {{ $w2 ? 'text-white' : ($p2Id ? 'text-gray-300' : $placeholderColor) }}">
-            @if($w2)<i class="fas fa-caret-right {{ $caretColor }} mr-1"></i>@endif
-            @if($p2Aura)
-                @include('partials.aura-name', ['name' => $p2, 'tier' => $p2Aura])
+        <span class="text-[11px] font-bold truncate pr-2 {{ $w2 ? 'text-white' : ($p2Id ? 'text-gray-300' : $placeholderColor) }} flex items-center gap-1 min-w-0">
+            @if($w2)<i class="fas fa-caret-right {{ $caretColor }} mr-0.5 shrink-0"></i>@endif
+            @if($p2Url)
+                <a href="{{ $p2Url }}" target="_blank" onclick="event.stopPropagation();" class="truncate hover:text-cyan-300 transition-colors" title="Ver perfil y stats S3 de {{ $p2Name }}">
+                    @if($p2Aura)
+                        @include('partials.aura-name', ['name' => $p2, 'tier' => $p2Aura])
+                    @else
+                        {{ $p2 }}
+                    @endif
+                </a>
             @else
-                {{ $p2 }}
+                @if($p2Aura)
+                    @include('partials.aura-name', ['name' => $p2, 'tier' => $p2Aura])
+                @else
+                    {{ $p2 }}
+                @endif
             @endif
         </span>
-        <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded {{ $w2 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s2 }}</span>
+        <span class="font-mono text-xs font-black px-1.5 py-0.5 rounded shrink-0 {{ $w2 ? $badgeWinner : 'text-gray-500 bg-gray-950' }}">{{ $s2 }}</span>
     </div>
 </div>

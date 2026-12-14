@@ -155,6 +155,68 @@
         box-shadow: 3px 3px 0 var(--shonen-red);
     }
 
+    /* --- ALERTA DE RIFA ACTIVA --- */
+    @keyframes raffle-glow {
+        0%, 100% { box-shadow: 6px 6px 0px #000, 0 0 12px rgba(255, 204, 0, 0.35); }
+        50% { box-shadow: 6px 6px 0px var(--shonen-red), 0 0 22px rgba(255, 204, 0, 0.65); }
+    }
+
+    .raffle-alert-banner {
+        background: linear-gradient(135deg, #0b0f19 0%, #162238 60%, #1e1208 100%);
+        border: 3px solid var(--sbbl-gold);
+        padding: 18px 22px;
+        animation: raffle-glow 2.5s infinite ease-in-out;
+        position: relative;
+    }
+
+    .raffle-alert-badge {
+        background: var(--shonen-red);
+        color: #fff;
+        font-family: 'Oswald', cursive;
+        font-size: 0.9rem;
+        letter-spacing: 1px;
+        padding: 3px 10px;
+        border: 2px solid #000;
+        box-shadow: 2px 2px 0 #000;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .raffle-prizes-box {
+        background: rgba(0, 0, 0, 0.55);
+        border-left: 3px solid var(--sbbl-gold);
+        padding: 8px 12px;
+        color: #f8f9fa;
+        font-size: 0.92rem;
+        white-space: pre-line;
+        max-height: 110px;
+        overflow-y: auto;
+    }
+
+    .raffle-buy-btn {
+        background: var(--sbbl-gold);
+        color: #000 !important;
+        font-family: 'Oswald', cursive;
+        font-size: 1.2rem;
+        font-weight: 900;
+        letter-spacing: 1px;
+        padding: 12px 22px;
+        border: 2px solid #000;
+        box-shadow: 4px 4px 0 var(--shonen-red);
+        text-decoration: none !important;
+        display: inline-block;
+        transition: 0.2s;
+        white-space: nowrap;
+    }
+
+    .raffle-buy-btn:hover {
+        background: #fff;
+        color: #000 !important;
+        transform: translate(-2px, -2px);
+        box-shadow: 6px 6px 0 var(--shonen-red);
+    }
+
 </style>
 @include('database.partials.mainmenu-styles')
 @endsection
@@ -173,6 +235,55 @@
                     <a href="{{ route('profiles.edit', ['profile' => Auth::user()->id]) }}" class="d-inline-block mt-2 mt-md-0">
                         <i class="fas fa-cog me-1"></i> CONFIGURAR AHORA
                     </a>
+                </div>
+            </div>
+        @endif
+
+        @if (!empty($activeRaffle))
+            <div class="container mb-3">
+                <div class="raffle-alert-banner" role="region" aria-label="Rifa activa">
+                    <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+                        <div class="d-flex align-items-start gap-3 flex-grow-1">
+                            <div class="conquest-icon-box d-none d-sm-flex flex-shrink-0" style="width: 60px; height: 60px;">
+                                <i class="fas fa-ticket-alt fa-2x"></i>
+                            </div>
+                            <div class="flex-grow-1">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="raffle-alert-badge">
+                                        <span class="live-dot" style="margin-right: 0;"></span> RIFA ACTIVA
+                                    </span>
+                                    <span class="badge bg-dark text-warning border border-warning font-Oswald" style="font-size: 0.9rem;">
+                                        <i class="far fa-clock me-1"></i>
+                                        @if ($activeRaffle->ends_at)
+                                            Finaliza: {{ $activeRaffle->ends_at->format('d/m/Y H:i') }}
+                                        @else
+                                            Hasta agotar papeletas
+                                        @endif
+                                    </span>
+                                    <span class="badge bg-black text-info border border-info font-Oswald" style="font-size: 0.9rem;">
+                                        {{ number_format($activeRaffle->ticket_price, 2, ',', '.') }} € / papeleta
+                                    </span>
+                                </div>
+
+                                <h3 class="text-white font-Oswald mb-2" style="font-size: 1.8rem; text-shadow: 2px 2px 0 #000;">
+                                    {{ $activeRaffle->title }}
+                                </h3>
+
+                                @if ($activeRaffle->prizes_info)
+                                    <div class="raffle-prizes-box">
+                                        <strong class="text-warning"><i class="fas fa-trophy me-1"></i> Premios:</strong>
+                                        <span>{{ $activeRaffle->prizes_info }}</span>
+                                    </div>
+                                @endif
+                            </div>
+                        </div>
+
+                        <div class="flex-shrink-0 align-self-stretch align-self-lg-center d-flex align-items-center">
+                            <a href="{{ route('tickets.buy') }}" class="raffle-buy-btn w-100 text-center">
+                                <i class="fas fa-shopping-cart me-2"></i> COMPRAR PAPELETAS <i class="fas fa-chevron-right ms-1"></i>
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         @endif

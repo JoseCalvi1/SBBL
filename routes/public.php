@@ -160,6 +160,7 @@ Route::get('/copa-3-to-1', [InicioController::class, 'copa3to1'])->name('inicio.
     Route::get('/beyblade-database/stats/tournament/{eventId}', [TournamentResultController::class, 'getTournamentStatsDetail'])->name('stats.tournament.detail');
     Route::get('/beyblade-database/stats/combo-trend', [TournamentResultController::class, 'getComboTrend'])->name('stats.combo.trend');
     Route::get('/beyblade-database/stats/player-h2h', [TournamentResultController::class, 'getPlayerH2H'])->name('stats.player.h2h');
+    Route::get('/beyblade-database/stats/player-decks', [TournamentResultController::class, 'getPlayerDecksForLab'])->name('stats.player.decks');
 
     /*
     |--------------------------------------------------------------------------

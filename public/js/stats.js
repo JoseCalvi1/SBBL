@@ -519,7 +519,112 @@
                         <div class="energy-bar-fill" style="width: ${p1Pct}%; background:#00ffcc;"></div>
                     </div>
                 </div>
+            `;
 
+            if (data.p1?.season_combos || data.p2?.season_combos) {
+                const renderSeasonBlock = (player, accentCls) => {
+                    const sc = player?.season_combos || {};
+                    const most = sc.most_used || [];
+                    const best = sc.best_combos || [];
+                    const rowHtml = (list, emptyMsg) => list.length > 0
+                        ? list.map(c => `
+                            <div class="d-flex justify-content-between align-items-center bg-dark border border-secondary px-2.5 py-1.5 mb-1">
+                                <span class="text-white fw-bold small text-truncate pe-2">${c.combo}</span>
+                                <span class="small font-Oswald shrink-0">
+                                    <span class="${c.winrate >= 50 ? 'text-success' : 'text-danger'}">${c.winrate}% WR</span>
+                                    <span class="text-secondary ms-1">(${c.wins}W/${c.battles}G · NAP ${c.nap_neto >= 0 ? '+' : ''}${c.nap_neto})</span>
+                                </span>
+                            </div>
+                        `).join('')
+                        : `<div class="text-secondary small fst-italic">${emptyMsg}</div>`;
+
+                    return `
+                        <div class="col-md-6">
+                            <div class="lab-card p-3 h-100">
+                                <div class="font-Oswald fs-5 ${accentCls} border-bottom border-secondary pb-1 mb-2">${player.name.toUpperCase()} · TEMPORADA</div>
+                                <div class="small font-Oswald text-warning mb-1">🔥 COMBOS MÁS USADOS</div>
+                                <div class="mb-3">${rowHtml(most, 'Sin registros esta temporada.')}</div>
+                                <div class="small font-Oswald text-emerald-400 text-success mb-1">🏆 MEJORES COMBOS (NAP / WR)</div>
+                                <div>${rowHtml(best, 'Sin registros esta temporada.')}</div>
+                            </div>
+                        </div>
+                    `;
+                };
+
+                html += `
+                    <div class="row g-3 mb-4">
+                        ${renderSeasonBlock(data.p1, 'text-info')}
+                        ${renderSeasonBlock(data.p2, 'text-danger')}
+                    </div>
+                `;
+            }
+
+            if (data.virtual_matchup && data.virtual_matchup.matrix && data.virtual_matchup.matrix.length > 0) {
+                const vm = data.virtual_matchup;
+                const orderHtml = (vm.recommended_order || []).map((o, idx) =>
+                    `<span class="badge bg-dark border border-info text-white me-1 mb-1">${idx + 1}º ${o.combo} <span class="text-info">(${o.avg_wr}%)</span></span>`
+                ).join(' ');
+
+                html += `
+                    <div class="lab-card p-4 mb-4 border-warning">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom border-secondary pb-2 mb-3">
+                            <div>
+                                <h5 class="font-Oswald text-warning m-0">
+                                    ⚡ ENFRENTAMIENTO VIRTUAL (GAME PLAN POR COMBOS SIMILARES)
+                                </h5>
+                                <div class="small text-secondary">
+                                    Cruza cómo rinden los combos de ${vm.p1_name} contra combos iguales/similares a los de ${vm.p2_name} (y a la inversa).
+                                </div>
+                            </div>
+                            <div class="text-end font-Oswald">
+                                <span class="text-info fs-4">${vm.p1_virtual_wr}%</span>
+                                <span class="text-secondary mx-1">vs</span>
+                                <span class="text-danger fs-4">${vm.p2_virtual_wr}%</span>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <div class="small font-Oswald text-info mb-1">ORDEN RECOMENDADO PARA ${vm.p1_name.toUpperCase()}</div>
+                            <div>${orderHtml || '---'}</div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-dark table-bordered text-center align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th class="text-start text-info font-Oswald">${vm.p1_name} \\ ${vm.p2_name}</th>
+                                        ${(vm.p2_deck || []).map(c => `<th class="text-danger font-Oswald small">${c}</th>`).join('')}
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    ${vm.matrix.map((row, rIdx) => `
+                                        <tr>
+                                            <td class="text-start text-info font-Oswald small">${vm.p1_deck[rIdx] || ''}</td>
+                                            ${row.map(cell => {
+                                                const col = cell.winrate >= 55 ? 'bg-success bg-opacity-25 text-success border-success' : (cell.winrate >= 45 ? 'bg-secondary bg-opacity-25 text-light border-secondary' : 'bg-danger bg-opacity-25 text-danger border-danger');
+                                                const p1Txt = cell.p1_hist && cell.p1_hist.matches > 0 ? `${vm.p1_name}: ${cell.p1_hist.wr}% (${cell.p1_hist.wins}/${cell.p1_hist.matches})` : `${vm.p1_name}: s/d`;
+                                                const p2Txt = cell.p2_hist && cell.p2_hist.matches > 0 ? `${vm.p2_name}: ${cell.p2_hist.wr}% (${cell.p2_hist.wins}/${cell.p2_hist.matches})` : `${vm.p2_name}: s/d`;
+                                                return `
+                                                    <td>
+                                                        <div class="border ${col} p-2">
+                                                            <div class="font-Oswald fs-5 lh-1">${cell.winrate}%</div>
+                                                            <div class="text-white-50 mt-1" style="font-size:0.68rem;">${p1Txt}</div>
+                                                            <div class="text-white-50" style="font-size:0.68rem;">${p2Txt}</div>
+                                                            <div class="text-warning mt-0.5" style="font-size:0.65rem;">${cell.source}</div>
+                                                        </div>
+                                                    </td>
+                                                `;
+                                            }).join('')}
+                                        </tr>
+                                    `).join('')}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                `;
+            }
+
+            html += `
                 <div class="lab-card p-4">
                     <h5 class="font-Oswald text-warning border-bottom border-secondary pb-2 mb-3">
                         REGISTRO DE PARTIDAS ENTRE ${data.p1.name.toUpperCase()} Y ${data.p2.name.toUpperCase()}
@@ -947,6 +1052,28 @@
             alert('Error al generar la imagen del informe.');
         });
     }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (window.jQuery && typeof window.jQuery.fn.select2 === 'function') {
+            const $ = window.jQuery;
+            const initSearchSelect = (selector, placeholder) => {
+                const $els = $(selector);
+                if ($els.length && !$els.hasClass('select2-hidden-accessible')) {
+                    $els.select2({
+                        width: '100%',
+                        placeholder: placeholder || 'Buscar...',
+                        allowClear: false,
+                        language: {
+                            noResults: () => 'Sin coincidencias'
+                        }
+                    });
+                }
+            };
+
+            initSearchSelect('#h2h_player_1, #h2h_player_2, #lab_blader_p1, #lab_blader_p2', 'Buscar Blader...');
+            initSearchSelect('[id^="wlab_my_"], [id^="wlab_riv_"]', 'Seleccionar pieza...');
+        }
+    });
 
     function downloadImage() {
         const node = document.getElementById('export-top-node');

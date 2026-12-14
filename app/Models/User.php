@@ -225,6 +225,11 @@ class User extends Authenticatable
         ]);
     }
 
+    public function getPublicProfileUrlAttribute(): string
+    {
+        return $this->publicProfileUrl();
+    }
+
     // 1. Relación: Un usuario tiene muchos roles
     public function roles()
     {

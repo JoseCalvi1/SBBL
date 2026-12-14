@@ -330,6 +330,11 @@
                                 <span><i class="fas fa-trophy me-1"></i> VER BRACKET</span>
                             </a>
                         @endif
+
+                        {{-- Enlace directo a la Telemetría del Torneo --}}
+                        <a href="{{ route('stats.index', ['vista' => 'torneos', 'event_id' => $event->id]) }}" class="btn-shonen btn-shonen-info text-center w-100" style="padding: 10px;">
+                            <span><i class="fas fa-chart-line me-1"></i> VER TELEMETRÍA DEL TORNEO</span>
+                        </a>
                     </div>
                 </div>
             </div>

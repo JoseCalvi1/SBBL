@@ -539,24 +539,70 @@
         {{-- Vitrina Deck Firma S3 (Bronce+) --}}
         @if(!empty($signatureDeck) && ($auraMeta['rank'] ?? 0) >= 1)
             <div class="command-panel p-0 mb-4">
-                <div class="panel-header">
-                    <span><i class="fas fa-layer-group me-2" style="color: var(--shonen-yellow);"></i> Vitrina: Deck Firma S3</span>
-                    <span class="aura-pill aura-pill-{{ $ownerTier }}"><span>{{ $auraMeta['short_label'] }}</span></span>
+                <div class="panel-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <span><i class="fas fa-layer-group me-2" style="color: var(--shonen-yellow);"></i> Vitrina: Último Deck S3</span>
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button" class="btn btn-sm btn-warning text-dark fw-bold font-Oswald" onclick='copiarDeckAlBeyLab(@json($signatureDeck), @json($user->name))' title="Copiar este deck 3on3 y abrir en Bey-Lab PRO">
+                            <i class="fas fa-copy me-1"></i> COPIAR DECK A BEY-LAB
+                        </button>
+                        <span class="aura-pill aura-pill-{{ $ownerTier }}"><span>{{ $auraMeta['short_label'] }}</span></span>
+                    </div>
                 </div>
                 <div class="p-4">
                     <div class="row g-3">
                         @foreach($signatureDeck as $sIdx => $sd)
+                            @php
+                                $sdFin = $sd['finishes'] ?? [];
+                                $sdNap = $sd['nap_neto'] ?? null;
+                            @endphp
                             <div class="col-md-4">
-                                <div class="p-3 bg-black border border-secondary h-100">
-                                    <div class="small fw-bold text-info">BEY 0{{ $sIdx + 1 }}</div>
-                                    <div class="font-Oswald fs-4 text-white">{{ $sd['combo'] }}</div>
-                                    <div class="small text-warning fw-bold mt-1">
-                                        @if($sd['winrate'] !== null)
-                                            {{ $sd['winrate'] }}% WR ({{ $sd['wins'] }}W / {{ $sd['total'] }} combates)
-                                        @else
-                                            Deck reciente registrado
-                                        @endif
+                                <div class="p-3 bg-black border border-secondary h-100 d-flex flex-column justify-content-between">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-center">
+                                            <div class="small fw-bold text-info">BEY 0{{ $sIdx + 1 }}</div>
+                                            <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" style="font-size:0.7rem;" onclick='copiarComboAlBeyLab(@json($sd))' title="Copiar combo para Bey-Lab PRO">
+                                                <i class="fas fa-copy"></i> Copiar
+                                            </button>
+                                        </div>
+                                        <div class="font-Oswald fs-4 text-white mt-1">{{ $sd['combo'] }}</div>
+                                        <div class="d-flex flex-wrap gap-2 mt-2">
+                                            @if($sd['winrate'] !== null)
+                                                <span class="badge bg-success bg-opacity-25 text-success border border-success">{{ $sd['winrate'] }}% WR</span>
+                                                <span class="badge {{ $sdNap >= 0 ? 'bg-info bg-opacity-25 text-info border-info' : 'bg-danger bg-opacity-25 text-danger border-danger' }} border">
+                                                    {{ $sdNap >= 0 ? '+' : '' }}{{ number_format((float)$sdNap, 2) }} NAP
+                                                </span>
+                                                <span class="badge bg-dark text-white-50 border border-secondary">{{ $sd['wins'] }}W-{{ $sd['losses'] ?? 0 }}L</span>
+                                            @else
+                                                <span class="small text-warning fw-bold">Deck reciente registrado</span>
+                                            @endif
+                                        </div>
                                     </div>
+                                    @if(($sd['total'] ?? 0) > 0)
+                                        <div class="mt-3 pt-2 border-top border-secondary" style="font-size: 0.72rem;">
+                                            <div class="d-flex justify-content-between text-white-50 mb-1">
+                                                <span>Of. <strong class="text-success">+{{ number_format((float)($sd['nap_ofensivo'] ?? 0), 2) }}</strong></span>
+                                                <span>Def. <strong class="text-danger">-{{ number_format((float)($sd['nap_defensivo'] ?? 0), 2) }}</strong></span>
+                                            </div>
+                                            <div class="d-flex justify-content-between text-center gap-1 mt-1">
+                                                @foreach([
+                                                    ['SP', $sdFin['spin_w'] ?? 0,   $sdFin['spin_l'] ?? 0,   'text-success'],
+                                                    ['OV', $sdFin['over_w'] ?? 0,   $sdFin['over_l'] ?? 0,   'text-info'],
+                                                    ['BU', $sdFin['burst_w'] ?? 0,  $sdFin['burst_l'] ?? 0,  'text-warning'],
+                                                    ['XT', $sdFin['xtreme_w'] ?? 0, $sdFin['xtreme_l'] ?? 0, 'text-danger'],
+                                                ] as [$fLbl, $fW, $fL, $fCol])
+                                                    @php
+                                                        $fTot = $fW + $fL;
+                                                        $fPct = $fTot > 0 ? round(($fW / $fTot) * 100) : null;
+                                                    @endphp
+                                                    <div class="flex-fill bg-dark px-1 py-1 rounded">
+                                                        <span class="{{ $fCol }} fw-bold">{{ $fLbl }}</span><br>
+                                                        <span class="{{ $fPct === null ? 'text-secondary' : ($fPct >= 50 ? 'text-success' : 'text-danger') }} fw-bold">{{ $fPct !== null ? $fPct . '%' : '--' }}</span><br>
+                                                        <span class="text-white-50" style="font-size:0.62rem;">{{ $fW }}W/{{ $fL }}L</span>
+                                                    </div>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
                         @endforeach
@@ -565,26 +611,61 @@
             </div>
         @endif
 
-        {{-- Telemetría Aura S3 (Finishes Bronce+ & Rivalidades Plata+) --}}
+        {{-- Telemetría Aura S3 (Finishes W/L + NAP Bronce+ & Rivalidades Plata+) --}}
         @if(!empty($telemetry) && ($auraMeta['rank'] ?? 0) >= 1)
             @php
                 $pubFin = $telemetry['finishes'];
                 $pubRiv = $telemetry['rivalries'];
+                $finishRows = [
+                    ['label' => 'SPIN',   'w' => $pubFin['spin'] ?? 0,   'l' => $pubFin['spin_losses'] ?? 0,   'wp' => $pubFin['spin_w_pct'] ?? 0,   'lp' => $pubFin['spin_l_pct'] ?? 0],
+                    ['label' => 'BURST',  'w' => $pubFin['burst'] ?? 0,  'l' => $pubFin['burst_losses'] ?? 0,  'wp' => $pubFin['burst_w_pct'] ?? 0,  'lp' => $pubFin['burst_l_pct'] ?? 0],
+                    ['label' => 'OVER',   'w' => $pubFin['over'] ?? 0,   'l' => $pubFin['over_losses'] ?? 0,   'wp' => $pubFin['over_w_pct'] ?? 0,   'lp' => $pubFin['over_l_pct'] ?? 0],
+                    ['label' => 'XTREME', 'w' => $pubFin['xtreme'] ?? 0, 'l' => $pubFin['xtreme_losses'] ?? 0, 'wp' => $pubFin['xtreme_w_pct'] ?? 0, 'lp' => $pubFin['xtreme_l_pct'] ?? 0],
+                ];
             @endphp
             <div class="row g-4 mb-4">
                 <div class="col-lg-{{ ($auraMeta['rank'] ?? 0) >= 2 ? '6' : '12' }}">
                     <div class="command-panel p-0 h-100">
-                        <div class="panel-header">
-                            <span><i class="fas fa-bolt me-2" style="color: var(--shonen-yellow);"></i> Desglose de Finishes S3</span>
-                            <span class="badge bg-black text-warning border border-warning">{{ $pubFin['winrate'] }}% WR ARENA</span>
+                        <div class="panel-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span><i class="fas fa-bolt me-2" style="color: var(--shonen-yellow);"></i> Finish Types S3 (W vs L)</span>
+                            <div class="d-flex gap-1 align-items-center">
+                                <span class="badge bg-black text-warning border border-warning">{{ $pubFin['winrate'] }}% WR</span>
+                                <span class="badge bg-black {{ ($pubFin['nap_neto'] ?? 0) >= 0 ? 'text-info border-info' : 'text-danger border-danger' }} border">
+                                    NAP {{ ($pubFin['nap_neto'] ?? 0) >= 0 ? '+' : '' }}{{ number_format((float)($pubFin['nap_neto'] ?? 0), 2) }}
+                                </span>
+                            </div>
                         </div>
                         <div class="p-4">
-                            <div class="row g-2 text-center">
-                                <div class="col-3"><div class="p-2 bg-black border border-warning"><div class="font-Oswald fs-3 text-warning">{{ $pubFin['xtreme'] }}</div><div style="font-size:0.65rem;" class="fw-bold text-white-50">XTREME</div></div></div>
-                                <div class="col-3"><div class="p-2 bg-black border border-danger"><div class="font-Oswald fs-3 text-danger">{{ $pubFin['burst'] }}</div><div style="font-size:0.65rem;" class="fw-bold text-white-50">BURST</div></div></div>
-                                <div class="col-3"><div class="p-2 bg-black border border-info"><div class="font-Oswald fs-3 text-info">{{ $pubFin['over'] }}</div><div style="font-size:0.65rem;" class="fw-bold text-white-50">OVER</div></div></div>
-                                <div class="col-3"><div class="p-2 bg-black border border-success"><div class="font-Oswald fs-3 text-success">{{ $pubFin['spin'] }}</div><div style="font-size:0.65rem;" class="fw-bold text-white-50">SPIN</div></div></div>
+                            <div class="d-flex justify-content-between small text-white-50 mb-3 pb-2 border-bottom border-secondary">
+                                <span>NAP Ofensivo: <strong class="text-success">+{{ number_format((float)($pubFin['nap_ofensivo'] ?? 0), 2) }}</strong> pts/bat</span>
+                                <span>NAP Defensivo: <strong class="text-danger">-{{ number_format((float)($pubFin['nap_defensivo'] ?? 0), 2) }}</strong> pts/bat</span>
                             </div>
+                            @foreach($finishRows as $fr)
+                                @php
+                                    $rowTot = $fr['w'] + $fr['l'];
+                                    $wShare = $rowTot > 0 ? round(($fr['w'] / $rowTot) * 100, 1) : null;
+                                    $lShare = $rowTot > 0 ? round(100 - $wShare, 1) : 0;
+                                @endphp
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between align-items-center mb-1" style="font-size: 0.78rem;">
+                                        <span class="font-Oswald text-white" style="min-width: 68px; letter-spacing: 1px;">{{ $fr['label'] }}</span>
+                                        <span class="{{ $wShare === null ? 'text-secondary' : ($wShare >= 50 ? 'text-success' : 'text-danger') }} fw-bold">
+                                            {{ $wShare !== null ? $wShare . '% WR' : '--' }}
+                                        </span>
+                                        <span class="text-white-50 fw-bold">
+                                            <span class="text-success">{{ $fr['w'] }}W</span> / <span class="text-danger">{{ $fr['l'] }}L</span>
+                                        </span>
+                                    </div>
+                                    <div class="progress" style="height: 8px; background: #1e293b;">
+                                        @if($rowTot > 0)
+                                            <div class="progress-bar bg-success" role="progressbar" style="width: {{ $wShare }}%"></div>
+                                            <div class="progress-bar bg-danger" role="progressbar" style="width: {{ $lShare }}%"></div>
+                                        @else
+                                            <div class="progress-bar bg-secondary" role="progressbar" style="width: 100%; opacity: 0.3;"></div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
                     </div>
                 </div>
@@ -605,23 +686,67 @@
             </div>
         @endif
 
-        {{-- Combos Favoritos y Rendimiento Táctico --}}
+        {{-- Combos Season Actual y Rendimiento Táctico --}}
         <div class="row g-4">
             <div class="col-lg-6">
                 <div class="command-panel p-0 h-100">
-                    <div class="panel-header"><span><i class="fas fa-hammer me-2" style="color: var(--shonen-blue);"></i> Combos Favoritos</span></div>
+                    <div class="panel-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-hammer me-2" style="color: var(--shonen-blue);"></i> Top Combos (Season Actual)</span>
+                        @if(count($topCombos) > 3)
+                            <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 font-Oswald" id="btnToggleAllCombos" onclick="toggleAllProfileCombos()">VER TODOS ({{ count($topCombos) }})</button>
+                        @endif
+                    </div>
                     <div class="p-4">
                         @forelse($topCombos as $i => $combo)
-                            <div class="combo-row">
+                            @php
+                                $comboPayload = [
+                                    'blade'        => $combo->blade ?? '',
+                                    'over_blade'   => $combo->over_blade ?? '',
+                                    'assist_blade' => $combo->assist_blade ?? '',
+                                    'ratchet'      => $combo->ratchet ?? '',
+                                    'bit'          => $combo->bit ?? '',
+                                    'combo'        => $combo->combo_name,
+                                ];
+                            @endphp
+                            <div class="combo-row {{ $i >= 3 ? 'd-none extra-profile-combo' : '' }}">
                                 <span class="combo-rank">#{{ $i + 1 }}</span>
                                 <div style="flex:1; min-width:0">
-                                    <div class="text-white text-truncate font-Oswald" style="font-size:1.25rem; letter-spacing: 1px;">{{ $combo->combo_name }}</div>
-                                    <div class="fw-bold" style="font-size:0.74rem; color:#aaa">{{ $combo->partidas }} partidas jugadas</div>
+                                    <div class="text-white text-truncate font-Oswald" style="font-size:1.2rem; letter-spacing: 1px;">{{ $combo->combo_name }}</div>
+                                    <div class="d-flex flex-wrap gap-2 align-items-center mt-1" style="font-size:0.72rem;">
+                                        <span class="text-white-50 fw-bold">{{ $combo->partidas }} bat. ({{ $combo->wins ?? 0 }}W-{{ $combo->losses ?? 0 }}L)</span>
+                                        <span class="badge {{ ($combo->nap_neto ?? 0) >= 0 ? 'bg-info bg-opacity-25 text-info border-info' : 'bg-danger bg-opacity-25 text-danger border-danger' }} border">
+                                            {{ ($combo->nap_neto ?? 0) >= 0 ? '+' : '' }}{{ number_format((float)($combo->nap_neto ?? 0), 2) }} NAP
+                                        </span>
+                                        <span class="text-white-50" title="Ofensivo / Defensivo">Of +{{ number_format((float)($combo->nap_ofensivo ?? 0), 2) }} / Def -{{ number_format((float)($combo->nap_defensivo ?? 0), 2) }}</span>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-2 mt-1" style="font-size:0.68rem;">
+                                        @foreach([
+                                            ['SP', $combo->spin_w ?? 0,   $combo->spin_l ?? 0],
+                                            ['OV', $combo->over_w ?? 0,   $combo->over_l ?? 0],
+                                            ['BU', $combo->burst_w ?? 0,  $combo->burst_l ?? 0],
+                                            ['XT', $combo->xtreme_w ?? 0, $combo->xtreme_l ?? 0],
+                                        ] as [$fLbl, $fW, $fL])
+                                            @php
+                                                $fTot = $fW + $fL;
+                                                $fPct = $fTot > 0 ? round(($fW / $fTot) * 100) : null;
+                                            @endphp
+                                            <span class="text-white-50">
+                                                {{ $fLbl }}:
+                                                <strong class="{{ $fPct === null ? 'text-secondary' : ($fPct >= 50 ? 'text-success' : 'text-danger') }}">{{ $fPct !== null ? $fPct . '%' : '--' }}</strong>
+                                                ({{ $fW }}W/{{ $fL }}L)
+                                            </span>
+                                        @endforeach
+                                    </div>
                                 </div>
-                                <span class="combo-wr">{{ $combo->win_rate }}% WR</span>
+                                <div class="d-flex flex-column align-items-end gap-1">
+                                    <span class="combo-wr">{{ $combo->win_rate }}% WR</span>
+                                    <button type="button" class="btn btn-sm btn-outline-info py-0 px-2" style="font-size:0.68rem;" onclick='copiarComboAlBeyLab(@json($comboPayload))' title="Copiar combo para pegar en Bey-Lab PRO">
+                                        <i class="fas fa-copy"></i> BeyLab
+                                    </button>
+                                </div>
                             </div>
                         @empty
-                            <p class="text-secondary text-center py-3 font-Oswald mb-0" style="font-size: 1.4rem;">-- SIN DATOS DE COMBATE --</p>
+                            <p class="text-secondary text-center py-3 font-Oswald mb-0" style="font-size: 1.4rem;">-- SIN COMBATES EN LA SEASON ACTUAL --</p>
                         @endforelse
                     </div>
                 </div>
@@ -839,6 +964,59 @@
         const target = document.getElementById('season-' + slug);
         if (target) target.style.display = '';
         btn.classList.add('active');
+    }
+
+    function toggleAllProfileCombos() {
+        const extras = document.querySelectorAll('.extra-profile-combo');
+        const btn = document.getElementById('btnToggleAllCombos');
+        const hidden = extras.length > 0 && extras[0].classList.contains('d-none');
+        extras.forEach(el => el.classList.toggle('d-none', !hidden));
+        if (btn) {
+            btn.textContent = hidden ? 'VER MENOS' : 'VER TODOS (' + (extras.length + 3) + ')';
+        }
+    }
+
+    function copiarComboAlBeyLab(comboObj) {
+        const clean = {
+            blade: comboObj.blade || '',
+            over_blade: comboObj.over_blade || '',
+            assist_blade: comboObj.assist_blade || '',
+            ratchet: comboObj.ratchet || '',
+            bit: comboObj.bit || ''
+        };
+        try {
+            localStorage.setItem('sbbl_beylab_clipboard_combo', JSON.stringify(clean));
+        } catch (e) {}
+        const text = [clean.blade, clean.over_blade, clean.assist_blade, clean.ratchet, clean.bit].filter(Boolean).join(' ');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(() => {});
+        }
+        if (confirm('Combo "' + text + '" copiado para Bey-Lab PRO.\n¿Quieres abrir Bey-Lab PRO ahora para pegarlo?')) {
+            window.location.href = '{{ route("stats.index") }}?tab=lab&paste_combo=1';
+        }
+    }
+
+    function copiarDeckAlBeyLab(deckArr, ownerName) {
+        const cleanDeck = (deckArr || []).slice(0, 3).map(c => ({
+            blade: c.blade || '',
+            over_blade: c.over_blade || '',
+            assist_blade: c.assist_blade || '',
+            ratchet: c.ratchet || '',
+            bit: c.bit || ''
+        }));
+        try {
+            localStorage.setItem('sbbl_beylab_clipboard_deck', JSON.stringify({
+                owner: ownerName || '',
+                deck: cleanDeck
+            }));
+        } catch (e) {}
+        const text = cleanDeck.map((c, i) => (i + 1) + '. ' + [c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit].filter(Boolean).join(' ')).join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(() => {});
+        }
+        if (confirm('Deck 3on3 de ' + (ownerName || 'Blader') + ' copiado.\n¿Quieres abrir Bey-Lab PRO y cargarlo como rival automáticamente?')) {
+            window.location.href = '{{ route("stats.index") }}?tab=lab&paste_deck=1';
+        }
     }
 
     function copyProfile(btn) {

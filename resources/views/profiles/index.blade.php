@@ -257,7 +257,11 @@
     </h2>
 
     {{-- 🎁 Filtros --}}
-    <form method="GET" class="d-flex flex-wrap justify-content-center gap-3 mb-5 p-3 filtros-box mx-auto" style="max-width: 800px;">
+    <form method="GET" class="d-flex flex-wrap justify-content-center gap-3 mb-5 p-3 filtros-box mx-auto" style="max-width: 960px;">
+        <div style="min-width: 240px; flex: 1;">
+            <label for="q" class="form-label text-light fw-bold mb-0 text-uppercase" style="font-family: 'Oswald', cursive; letter-spacing: 1px; color: var(--sbbl-gold) !important;">Blader o Equipo:</label>
+            <input type="text" name="q" id="q" value="{{ request('q') }}" placeholder="Buscar por nombre o equipo..." class="form-control bg-dark text-light border-secondary">
+        </div>
         <div>
             <label for="region" class="form-label text-light fw-bold mb-0 text-uppercase" style="font-family: 'Oswald', cursive; letter-spacing: 1px; color: var(--sbbl-gold) !important;">Región:</label>
             <select name="region" id="region" class="form-select bg-dark text-light border-secondary">
@@ -277,8 +281,11 @@
                 <option value="0" {{ request('free_agent') === '0' ? 'selected' : '' }}>No</option>
             </select>
         </div>
-        <div class="align-self-end">
+        <div class="align-self-end d-flex gap-2">
             <button type="submit" class="btn btn-filter px-4 text-white" onclick="this.innerHTML = '<span class=\'spinner-border spinner-border-sm\' role=\'status\' aria-hidden=\'true\'></span> BÚSQUEDA...'">FILTRAR</button>
+            @if(request('q') || request('region') || request('free_agent') !== null && request('free_agent') !== '')
+                <a href="{{ route('profiles.index') }}" class="btn btn-outline-secondary fw-bold">LIMPIAR</a>
+            @endif
         </div>
     </form>
 

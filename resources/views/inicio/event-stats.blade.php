@@ -3,7 +3,23 @@
 @section('content')
 <div class="container-fluid bg-dark text-light py-4 min-vh-100 d-flex flex-column align-items-center">
 
-  <h1 class="mb-4 text-center fw-semibold display-6">📊 Registro de Combates</h1>
+  <h1 class="mb-3 text-center fw-semibold display-6">📊 Registro de Combates</h1>
+
+  {{-- Cargar Deck guardado en Mi Arsenal (Plata+) --}}
+  <div id="arsenal-preset-bar" class="w-100 mb-4 p-3 bg-black border border-secondary rounded-3 d-none" style="max-width: 550px;">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="small fw-bold text-info text-uppercase"><i class="fas fa-shield-alt me-1"></i> Cargar Deck de Mi Arsenal</span>
+      <span class="badge bg-secondary">Práctica</span>
+    </div>
+    <div class="d-flex gap-2">
+      <select id="arsenal-preset-select" class="form-select form-select-sm bg-dark text-light border-secondary">
+        <option value="">Selecciona un Deck guardado...</option>
+      </select>
+      <button type="button" id="btn-cargar-preset-arsenal" class="btn btn-sm btn-warning text-dark fw-bold shrink-0">
+        Cargar
+      </button>
+    </div>
+  </div>
 
   <div id="combos-container" class="w-100" style="max-width: 550px;"></div>
 
@@ -52,18 +68,65 @@ document.addEventListener('DOMContentLoaded', () => {
     ...JSON.parse(JSON.stringify(initialCounts))
   }));
 
+  // Cargar presets de Mi Arsenal desde localStorage si existen
+  (function initArsenalPresets() {
+    try {
+      const presets = JSON.parse(localStorage.getItem('sbbl_arsenal_deck_presets') || '[]');
+      if (!Array.isArray(presets) || presets.length === 0) return;
+      const bar = document.getElementById('arsenal-preset-bar');
+      const sel = document.getElementById('arsenal-preset-select');
+      const btn = document.getElementById('btn-cargar-preset-arsenal');
+      if (!bar || !sel || !btn) return;
+      bar.classList.remove('d-none');
+      presets.forEach((p, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = p.name || (`Deck Arsenal #${idx + 1}`);
+        sel.appendChild(opt);
+      });
+      btn.addEventListener('click', () => {
+        const idx = parseInt(sel.value, 10);
+        if (isNaN(idx) || !presets[idx] || !Array.isArray(presets[idx].deck)) return;
+        presets[idx].deck.slice(0, 3).forEach((c, i) => {
+          if (datos[i]) {
+            const label = [c.blade, c.over_blade, c.assist_blade, c.ratchet, c.bit]
+              .filter(v => v && v !== '-')
+              .join(' ');
+            datos[i].nombre = label || `Combo ${i + 1}`;
+          }
+        });
+        render();
+        if (toast) {
+          toast.textContent = `Deck "${presets[idx].name || 'Arsenal'}" cargado para práctica.`;
+          toast.style.display = 'block';
+          setTimeout(() => { toast.style.display = 'none'; }, 2500);
+        }
+      });
+    } catch (e) {}
+  })();
+
   function render() {
     container.innerHTML = '';
     datos.forEach((combo, i) => {
+      const totalBat = combo.victorias + combo.derrotas;
+      const napOff = totalBat > 0 ? (combo.puntosGanados / totalBat) : 0;
+      const napDef = totalBat > 0 ? (combo.puntosPerdidos / totalBat) : 0;
+      const napNet = totalBat > 0 ? ((combo.puntosGanados - combo.puntosPerdidos) / totalBat) : 0;
       const card = document.createElement('div');
       card.className = 'card bg-secondary text-light mb-4 border-0 shadow-lg rounded-4';
       card.innerHTML = `
         <div class="card-body p-3">
           <input type="text"
             value="${combo.nombre}"
-            class="form-control form-control-lg mb-4 bg-dark text-light border-0 text-center rounded-3 shadow-sm fw-semibold"
+            class="form-control form-control-lg mb-3 bg-dark text-light border-0 text-center rounded-3 shadow-sm fw-semibold"
             onchange="actualizarNombre(${i}, this.value)"
             placeholder="Nombre del combo">
+
+          <div class="d-flex justify-content-center gap-2 mb-3 small">
+            <span class="badge ${napNet >= 0 ? 'bg-info text-dark' : 'bg-danger'}">NAP ${napNet >= 0 ? '+' : ''}${napNet.toFixed(2)}</span>
+            <span class="badge bg-dark text-success">Of +${napOff.toFixed(2)}</span>
+            <span class="badge bg-dark text-danger">Def -${napDef.toFixed(2)}</span>
+          </div>
 
           <div class="row g-2 mb-3">
             ${tiposPuntos.map((t, j) => `
