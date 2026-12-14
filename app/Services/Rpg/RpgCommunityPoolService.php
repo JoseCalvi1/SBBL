@@ -54,14 +54,23 @@ class RpgCommunityPoolService
 
         $base = max(1, min($cap, $teamAvg + $offset));
 
-        // Acotar por zona en Acto I para mantener progresión orgánica
+        // Acotar por zona en Actos I–IV para mantener progresión orgánica hasta NV.50
         $zoneBounds = [
-            'jerez_plaza'    => [1, min($cap, 6)],
-            'jerez_bodegon'  => [3, min($cap, 10)],
-            'jerez_juez'     => [4, min($cap, 11)],
-            'jerez_parque'   => [3, min($cap, 12)],
-            'jerez_estadio'  => [7, $cap],
-            'jerez_frontera' => [9, $cap],
+            'jerez_plaza'        => [1, min($cap, 6)],
+            'jerez_bodegon'      => [3, min($cap, 10)],
+            'jerez_juez'         => [4, min($cap, 11)],
+            'jerez_parque'       => [3, min($cap, 12)],
+            'jerez_estadio'      => [7, $cap],
+            'jerez_frontera'     => [9, $cap],
+            'sevilla_alameda'    => [min($cap, 14), min($cap, 20)],
+            'sevilla_bodegon'    => [min($cap, 15), min($cap, 22)],
+            'sevilla_qanat'      => [min($cap, 16), min($cap, 23)],
+            'sevilla_sede'       => [min($cap, 18), $cap],
+            'cordoba_puente'     => [min($cap, 24), min($cap, 29)],
+            'granada_mirador'    => [min($cap, 26), min($cap, 32)],
+            'malaga_muelle'      => [min($cap, 29), min($cap, 35)],
+            'madrid_nacional'    => [min($cap, 36), min($cap, 46)],
+            'barcelona_pabellon' => [min($cap, 42), $cap],
         ];
 
         if ($context === 'park' || $context === 'roamer') {
@@ -77,11 +86,31 @@ class RpgCommunityPoolService
         }
 
         if ($context === 'tournament') {
-            return max(min($cap, 6), min($cap, $teamAvg + $offset));
+            $baseTourney = match (true) {
+                str_starts_with((string) $mapId, 'madrid_')  => 38,
+                str_starts_with((string) $mapId, 'malaga_')  => 31,
+                str_starts_with((string) $mapId, 'sevilla_') => 18,
+                default                                      => 7,
+            };
+            $minTourney = min($cap, $baseTourney + max(0, $offset));
+            return max($minTourney, min($cap, $teamAvg + $offset));
         }
 
         if ($context === 'featured') {
-            return max(min($cap, 5), min($cap, $teamAvg + $offset));
+            $minFeat = match ($mapId) {
+                'jerez_frontera'     => min($cap, 12),
+                'jerez_parque'       => min($cap, 8),
+                'sevilla_sede'       => min($cap, 22),
+                'sevilla_qanat'      => min($cap, 18),
+                'sevilla_alameda'    => min($cap, 16),
+                'cordoba_puente'     => min($cap, 26),
+                'granada_mirador'    => min($cap, 29),
+                'malaga_muelle'      => min($cap, 32),
+                'madrid_nacional'    => min($cap, 46),
+                'barcelona_pabellon' => min($cap, 48),
+                default              => min($cap, 5),
+            };
+            return max($minFeat, min($cap, $teamAvg + $offset));
         }
 
         return max(1, min($cap, $base));
@@ -129,20 +158,30 @@ class RpgCommunityPoolService
         $cap = $this->getLevelCapForProfile($profile);
         $targetLevel = $this->resolveEncounterLevel($profile, $mapId, 'roamer');
 
-        $zoneQuotas = [
-            'jerez_parque'   => 4,
-            'jerez_estadio'  => 3,
-            'jerez_plaza'    => 2,
-            'jerez_bodegon'  => 1,
-            'jerez_juez'     => 1,
-            'jerez_frontera' => 1,
+        $cityKey = str_starts_with($mapId, 'sevilla_') ? 'sevilla' : (str_starts_with($mapId, 'jerez_') ? 'jerez' : null);
+        $zoneQuotasByCity = [
+            'jerez' => [
+                'jerez_parque'   => 4,
+                'jerez_estadio'  => 3,
+                'jerez_plaza'    => 2,
+                'jerez_bodegon'  => 1,
+                'jerez_juez'     => 1,
+                'jerez_frontera' => 1,
+            ],
+            'sevilla' => [
+                'sevilla_qanat'   => 4,
+                'sevilla_alameda' => 3,
+                'sevilla_bodegon' => 2,
+                'sevilla_sede'    => 2,
+            ],
         ];
 
         $selectedRows = [];
-        if (array_key_exists($mapId, $zoneQuotas)) {
-            $cached = session('rpg_zone_roamers_v1');
+        if ($cityKey !== null && isset($zoneQuotasByCity[$cityKey][$mapId])) {
+            $zoneQuotas = $zoneQuotasByCity[$cityKey];
+            $sessionKey = 'rpg_zone_roamers_v1_' . $cityKey;
+            $cached = session($sessionKey);
             $isValid = is_array($cached)
-                && (int) ($cached['act'] ?? 0) === $actNumber
                 && (int) ($cached['expires_at'] ?? 0) > time()
                 && !empty($cached['by_map']);
 
@@ -169,11 +208,11 @@ class RpgCommunityPoolService
                 }
 
                 $cached = [
-                    'act'        => $actNumber,
+                    'city'       => $cityKey,
                     'expires_at' => time() + 1200,
                     'by_map'     => $byMap,
                 ];
-                session(['rpg_zone_roamers_v1' => $cached]);
+                session([$sessionKey => $cached]);
             }
 
             foreach ((array) ($cached['by_map'][$mapId] ?? []) as $arr) {
@@ -207,9 +246,32 @@ class RpgCommunityPoolService
     public function buildFeaturedEncounter(RpgFeaturedBlader $featured, RpgProfile $profile): array
     {
         $cap = $this->getLevelCapForProfile($profile);
-        $offset = $featured->npc_type === 'park_boss' ? 1 : 0;
+        $role = (string) ($featured->story_role_key ?? '');
+        $isMajorBoss = in_array($role, ['frontier_spy', 'sevilla_judge', 'aberration_commander', 'high_auditor', 'bcn_vex_guard', 'bcn_dani'], true)
+            || $featured->map_id === 'jerez_frontera';
+        $offset = $isMajorBoss ? 3 : ($featured->npc_type === 'park_boss' ? 2 : 1);
         $targetLevel = $this->resolveEncounterLevel($profile, $featured->map_id, 'featured', $offset);
-        return $this->formatFeaturedAsEncounter($featured, $targetLevel, $cap);
+
+        if ($role === 'aberration_commander') $targetLevel = max($targetLevel, min($cap, 34));
+        elseif ($role === 'high_auditor')     $targetLevel = max($targetLevel, min($cap, 46));
+        elseif ($role === 'bcn_vex_guard')    $targetLevel = max($targetLevel, min($cap, 48));
+        elseif ($role === 'bcn_dani')         $targetLevel = max($targetLevel, min($cap, 50));
+
+        $enc = $this->formatFeaturedAsEncounter($featured, $targetLevel, $cap);
+
+        $forcedByRole = [
+            'sevilla_judge'        => 'no_repeat_move',
+            'cordoba_scout'        => 'fortress_defense',
+            'granada_dani'         => 'overdrive_burst',
+            'aberration_commander' => 'corrupt_rail',
+            'high_auditor'         => 'supreme_var',
+            'bcn_vex_guard'        => 'corrupt_burst',
+            'bcn_dani'             => 'none',
+        ];
+        if (isset($forcedByRole[$role])) {
+            $enc['forced_modifier'] = $forcedByRole[$role];
+        }
+        return $enc;
     }
 
     /**
@@ -360,7 +422,7 @@ class RpgCommunityPoolService
                     ?? $featuredPool->firstWhere('npc_type', 'tournament_ace')
                     ?? $featuredPool->first();
 
-                $encounter = $this->formatFeaturedAsEncounter($boss, min($cap, $roundLevel + 1), $cap);
+                $encounter = $this->formatFeaturedAsEncounter($boss, min($cap, max(11, $roundLevel + 2)), $cap);
                 $encounter['round_number'] = $r;
                 $encounter['round_label'] = 'FINAL DEL TORNEO';
                 $encounter['is_tournament_final'] = true;
@@ -618,7 +680,9 @@ class RpgCommunityPoolService
         $lvl = max(1, min($levelCap, $targetLevel + ($featured->npc_type === 'park_boss' ? 1 : 0)));
         $deck = $this->decorateEnemyDeckLevels($deck, $lvl, $rarity, $featured->npc_type === 'park_boss', $levelCap);
 
-        $intro = array_values(array_filter((array) ($featured->dialogue_intro ?? [])));
+        $intro = $this->configService->resolveStoryLines(
+            array_values(array_filter((array) ($featured->dialogue_intro ?? [])))
+        );
         $battleCry = $intro[0] ?? '¡Prepárate para un duelo oficial!';
 
         return [
@@ -629,7 +693,7 @@ class RpgCommunityPoolService
             'avatar_config'  => $featured->avatar_config,
             'real_user_id'  => $realUserId,
             'display_name'  => $featured->display_name,
-            'title_role'    => $featured->title_role,
+            'title_role'    => $this->configService->resolveStoryText((string) $featured->title_role),
             'region'        => 'Acto ' . $featured->act_number,
             'points_x3'     => 100,
             'rarity'        => $rarity,
@@ -642,8 +706,8 @@ class RpgCommunityPoolService
             'passive_code'  => $featured->npc_type === 'park_boss' ? 'boss_aura' : 'precision_launch',
             'base_stats'    => $this->generateBaseStats($featured->id + 5000, 90, $rarity, $onFire),
             'dialogue_intro'=> $intro,
-            'dialogue_win'  => $featured->dialogue_win ?: '¡Has ganado con honor!',
-            'dialogue_lose' => $featured->dialogue_lose ?: 'Vuelve cuando estés más preparado.',
+            'dialogue_win'  => $this->configService->resolveStoryText($featured->dialogue_win ?: '¡Has ganado con honor!'),
+            'dialogue_lose' => $this->configService->resolveStoryText($featured->dialogue_lose ?: 'Vuelve cuando estés más preparado.'),
             'reward_coins'  => (int) ($featured->reward_coins ?: 120),
             'deck'          => $deck,
         ];
@@ -895,15 +959,31 @@ class RpgCommunityPoolService
 
     protected function getProvinceKeywordsForMap(string $mapId, int $actNumber): array
     {
-        if (str_starts_with($mapId, 'jerez_') || $actNumber === 1) {
-            return ['Cádiz', 'Cadiz'];
-        }
-        if (str_starts_with($mapId, 'sevilla_') || $actNumber === 2) {
+        if (str_starts_with($mapId, 'sevilla_')) {
             return ['Sevilla'];
         }
-        if (str_starts_with($mapId, 'malaga_') || $actNumber === 3) {
+        if (str_starts_with($mapId, 'cordoba_')) {
+            return ['Córdoba', 'Cordoba'];
+        }
+        if (str_starts_with($mapId, 'granada_')) {
+            return ['Granada'];
+        }
+        if (str_starts_with($mapId, 'malaga_')) {
             return ['Málaga', 'Malaga'];
         }
+        if (str_starts_with($mapId, 'madrid_')) {
+            return ['Madrid'];
+        }
+        if (str_starts_with($mapId, 'barcelona_')) {
+            return ['Barcelona'];
+        }
+        if (str_starts_with($mapId, 'jerez_')) {
+            return ['Cádiz', 'Cadiz'];
+        }
+        if ($actNumber === 2) return ['Sevilla'];
+        if ($actNumber === 3) return ['Málaga', 'Malaga'];
+        if ($actNumber === 4) return ['Madrid', 'Barcelona'];
+        if ($actNumber === 1) return ['Cádiz', 'Cadiz'];
 
         return [];
     }

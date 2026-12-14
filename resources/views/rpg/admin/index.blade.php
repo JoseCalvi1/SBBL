@@ -106,6 +106,10 @@
                     class="tab-btn inline-flex items-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm uppercase tracking-wider font-semibold transition">
                 <i class="fas fa-cogs"></i> 6. Pool de Piezas y Stats
             </button>
+            <button type="button" data-tab-btn="cosmetics" onclick="switchTab('cosmetics')"
+                    class="tab-btn inline-flex items-center gap-2 rounded-lg px-4 py-2.5 font-display text-sm uppercase tracking-wider font-semibold transition">
+                <i class="fas fa-tshirt"></i> 7. Skins y Cosméticos
+            </button>
         </nav>
 
         {{-- Contenido de Pestañas --}}
@@ -132,6 +136,10 @@
         <section id="tab-parts" class="tab-panel hidden">
             @include('rpg.admin.partials.tab-parts')
         </section>
+
+        <section id="tab-cosmetics" class="tab-panel hidden">
+            @include('rpg.admin.partials.tab-cosmetics')
+        </section>
     </main>
 
     {{-- Toast de feedback --}}
@@ -147,11 +155,15 @@
             clearCache: @json(route('admin.rpg.cache.clear')),
             profilesBase: @json(url('/admin/rpg/profiles')),
             partsSync: @json(route('admin.rpg.parts.sync')),
+            partsRebalance: @json(route('admin.rpg.parts.rebalance')),
+            partsBulk: @json(route('admin.rpg.parts.bulk')),
             partsBase: @json(url('/admin/rpg/parts')),
         };
         const MAP_CATALOG = @json($mapCatalog);
         let featuredBladers = @json($featuredBladers);
         let partsPool = @json($partsPool);
+        let originalPartsPool = JSON.parse(JSON.stringify(partsPool));
+        const dirtyPartIds = new Set();
         let searchDebounce = null;
 
         function showToast(message, isError = false) {
@@ -620,42 +632,131 @@
             }
 
             const slice = filtered.slice(0, 120);
-            tbody.innerHTML = slice.map(p => `
-                <tr class="hover:bg-slate-800/40 ${p.is_enabled ? '' : 'opacity-60'}">
+            tbody.innerHTML = slice.map(p => {
+                const isDirty = dirtyPartIds.has(p.id);
+                return `
+                <tr id="pt-row-${p.id}" class="hover:bg-slate-800/40 ${p.is_enabled ? '' : 'opacity-60'} ${isDirty ? 'bg-amber-950/25 ring-1 ring-inset ring-amber-500/40' : ''}">
                     <td class="px-3 py-2 text-center">
-                        <input type="checkbox" id="pt-en-${p.id}" ${p.is_enabled ? 'checked' : ''} class="h-4 w-4 accent-emerald-500 cursor-pointer">
+                        <input type="checkbox" id="pt-en-${p.id}" ${p.is_enabled ? 'checked' : ''} onchange="markPartDirty(${p.id}, 'is_enabled', this.checked)" class="h-4 w-4 accent-emerald-500 cursor-pointer">
                     </td>
                     <td class="px-3 py-2">
-                        <div class="font-bold text-white">${escapeHtml(p.part_code)}</div>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-bold text-white">${escapeHtml(p.part_code)}</span>
+                            ${isDirty ? '<span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-300">Editado</span>' : ''}
+                        </div>
                         <div class="text-[10px] uppercase text-cyan-400">${escapeHtml(p.part_category)}</div>
                     </td>
                     <td class="px-3 py-2">
-                        <select id="pt-type-${p.id}" class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white">
+                        <select id="pt-type-${p.id}" onchange="markPartDirty(${p.id}, 'part_type', this.value)" class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white">
                             ${['attack','defense','stamina','balance'].map(t => `<option value="${t}" ${p.part_type === t ? 'selected' : ''}>${t.toUpperCase()}</option>`).join('')}
                         </select>
                     </td>
-                    <td class="px-2 py-2 text-center"><input type="number" id="pt-atk-${p.id}" min="1" max="99" value="${p.atk}" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-rose-300"></td>
-                    <td class="px-2 py-2 text-center"><input type="number" id="pt-def-${p.id}" min="1" max="99" value="${p.def}" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-cyan-300"></td>
-                    <td class="px-2 py-2 text-center"><input type="number" id="pt-sta-${p.id}" min="1" max="99" value="${p.sta}" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-amber-300"></td>
-                    <td class="px-2 py-2 text-center"><input type="number" id="pt-spd-${p.id}" min="1" max="99" value="${p.spd}" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-emerald-300"></td>
+                    <td class="px-2 py-2 text-center"><input type="number" id="pt-atk-${p.id}" min="1" max="99" value="${p.atk}" oninput="markPartDirty(${p.id}, 'atk', Number(this.value || 10))" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-rose-300"></td>
+                    <td class="px-2 py-2 text-center"><input type="number" id="pt-def-${p.id}" min="1" max="99" value="${p.def}" oninput="markPartDirty(${p.id}, 'def', Number(this.value || 10))" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-cyan-300"></td>
+                    <td class="px-2 py-2 text-center"><input type="number" id="pt-sta-${p.id}" min="1" max="99" value="${p.sta}" oninput="markPartDirty(${p.id}, 'sta', Number(this.value || 10))" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-amber-300"></td>
+                    <td class="px-2 py-2 text-center"><input type="number" id="pt-spd-${p.id}" min="1" max="99" value="${p.spd}" oninput="markPartDirty(${p.id}, 'spd', Number(this.value || 10))" class="w-14 rounded border border-slate-700 bg-slate-950 px-1 py-1 text-center font-bold text-emerald-300"></td>
                     <td class="px-3 py-2">
-                        <select id="pt-rar-${p.id}" class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white">
+                        <select id="pt-rar-${p.id}" onchange="markPartDirty(${p.id}, 'rarity', this.value)" class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-white">
                             ${['silver','gold','epic','legendary','xtreme'].map(r => `<option value="${r}" ${p.rarity === r ? 'selected' : ''}>${r.toUpperCase()}</option>`).join('')}
                         </select>
                     </td>
                     <td class="px-2 py-2 text-center">
-                        <input type="number" id="pt-pts-${p.id}" min="1" max="100" value="${p.point_cost ?? 10}" class="w-16 rounded border border-purple-700/70 bg-slate-950 px-1 py-1 text-center font-bold text-purple-300">
+                        <input type="number" id="pt-pts-${p.id}" min="1" max="100" value="${p.point_cost ?? 10}" oninput="markPartDirty(${p.id}, 'point_cost', Number(this.value || 10))" class="w-16 rounded border border-purple-700/70 bg-slate-950 px-1 py-1 text-center font-bold text-purple-300">
                     </td>
                     <td class="px-3 py-2 text-center">
-                        <input type="number" id="pt-prc-${p.id}" min="10" max="50000" placeholder="Auto" value="${p.shop_price ?? ''}" class="w-20 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-center text-amber-300">
+                        <input type="number" id="pt-prc-${p.id}" min="10" max="50000" placeholder="Auto" value="${p.shop_price ?? ''}" oninput="markPartDirty(${p.id}, 'shop_price', this.value.trim() !== '' ? Number(this.value) : null)" class="w-20 rounded border border-slate-700 bg-slate-950 px-1.5 py-1 text-center text-amber-300">
                     </td>
                     <td class="px-3 py-2 text-right">
                         <button type="button" onclick="savePartConfig(${p.id})" class="rounded-md bg-cyan-500 px-2.5 py-1 text-xs font-bold text-slate-950 hover:bg-cyan-400">
                             Guardar
                         </button>
                     </td>
-                </tr>
-            `).join('') || '<tr><td colspan="11" class="px-4 py-8 text-center text-slate-500">Sin piezas que coincidan con el filtro.</td></tr>';
+                </tr>`;
+            }).join('') || '<tr><td colspan="11" class="px-4 py-8 text-center text-slate-500">Sin piezas que coincidan con el filtro.</td></tr>';
+            updatePartsBulkUI();
+        }
+
+        function markPartDirty(partId, field, value) {
+            const p = partsPool.find(x => x.id === partId);
+            if (!p) return;
+            p[field] = value;
+            dirtyPartIds.add(partId);
+            const row = document.getElementById('pt-row-' + partId);
+            if (row) {
+                row.classList.add('bg-amber-950/25', 'ring-1', 'ring-inset', 'ring-amber-500/40');
+                if (field === 'is_enabled') {
+                    row.classList.toggle('opacity-60', !value);
+                }
+            }
+            updatePartsBulkUI();
+        }
+
+        function updatePartsBulkUI() {
+            const count = dirtyPartIds.size;
+            const badge = document.getElementById('parts-dirty-badge');
+            const saveBtn = document.getElementById('btn-parts-save-bulk');
+            const discBtn = document.getElementById('btn-parts-discard-bulk');
+            if (badge) {
+                badge.textContent = `${count} cambio(s) sin guardar`;
+                badge.classList.toggle('hidden', count === 0);
+            }
+            if (discBtn) {
+                discBtn.classList.toggle('hidden', count === 0);
+            }
+            if (saveBtn) {
+                saveBtn.disabled = count === 0;
+                saveBtn.innerHTML = `<i class="fas fa-save"></i> Guardar Cambios en Lote (${count})`;
+                saveBtn.className = count > 0
+                    ? 'inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-slate-950 hover:bg-emerald-400 transition shadow-lg shadow-emerald-500/20'
+                    : 'inline-flex items-center gap-2 rounded-lg bg-emerald-500/40 px-4 py-2 font-display text-xs font-bold uppercase tracking-wider text-slate-950 opacity-50 cursor-not-allowed transition';
+            }
+        }
+
+        function discardPartsBulkChanges() {
+            if (dirtyPartIds.size === 0) return;
+            partsPool = JSON.parse(JSON.stringify(originalPartsPool));
+            dirtyPartIds.clear();
+            renderPartsPoolTable();
+            showToast('Cambios pendientes descartados.');
+        }
+
+        async function savePartsBulk() {
+            if (dirtyPartIds.size === 0) return;
+            const btn = document.getElementById('btn-parts-save-bulk');
+            if (btn) btn.disabled = true;
+
+            const payloadParts = partsPool
+                .filter(p => dirtyPartIds.has(p.id))
+                .map(p => ({
+                    id: p.id,
+                    is_enabled: Boolean(p.is_enabled),
+                    part_type: p.part_type,
+                    atk: Number(p.atk || 10),
+                    def: Number(p.def || 10),
+                    sta: Number(p.sta || 10),
+                    spd: Number(p.spd || 10),
+                    rarity: p.rarity,
+                    point_cost: Number(p.point_cost ?? 10),
+                    shop_price: (p.shop_price !== null && p.shop_price !== '' && p.shop_price !== undefined) ? Number(p.shop_price) : null,
+                }));
+
+            try {
+                const res = await fetch(ROUTES.partsBulk, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+                    body: JSON.stringify({ parts: payloadParts }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error al guardar cambios en lote.');
+                partsPool = data.parts || partsPool;
+                originalPartsPool = JSON.parse(JSON.stringify(partsPool));
+                dirtyPartIds.clear();
+                renderPartsPoolTable();
+                showToast(data.message || 'Piezas actualizadas en lote.');
+            } catch (err) {
+                showToast(err.message, true);
+                updatePartsBulkUI();
+            }
         }
 
         async function syncOfficialParts() {
@@ -667,8 +768,29 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message || 'Error al sincronizar.');
                 partsPool = data.parts || partsPool;
+                originalPartsPool = JSON.parse(JSON.stringify(partsPool));
+                dirtyPartIds.clear();
                 renderPartsPoolTable();
                 showToast(data.message || 'Piezas sincronizadas.');
+            } catch (err) {
+                showToast(err.message, true);
+            }
+        }
+
+        async function rebalanceAllParts() {
+            if (!confirm('¿Recalcular ATK, DEF, STA, SPD, rareza y puntos Draft de todas las piezas según su tier competitivo?')) return;
+            try {
+                const res = await fetch(ROUTES.partsRebalance, {
+                    method: 'POST',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': CSRF_TOKEN },
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.message || 'Error al rebalancear.');
+                partsPool = data.parts || partsPool;
+                originalPartsPool = JSON.parse(JSON.stringify(partsPool));
+                dirtyPartIds.clear();
+                renderPartsPoolTable();
+                showToast(data.message || 'Piezas rebalanceadas.');
             } catch (err) {
                 showToast(err.message, true);
             }
@@ -697,7 +819,12 @@
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.message || 'Error al guardar pieza.');
                 const idx = partsPool.findIndex(x => x.id === partId);
-                if (idx !== -1 && data.part) partsPool[idx] = data.part;
+                if (idx !== -1 && data.part) {
+                    partsPool[idx] = data.part;
+                    const oIdx = originalPartsPool.findIndex(x => x.id === partId);
+                    if (oIdx !== -1) originalPartsPool[oIdx] = JSON.parse(JSON.stringify(data.part));
+                }
+                dirtyPartIds.delete(partId);
                 renderPartsPoolTable();
                 showToast(data.message || 'Pieza actualizada.');
             } catch (err) {

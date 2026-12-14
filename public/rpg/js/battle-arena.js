@@ -185,7 +185,7 @@
             this.hideFinishBanner();
 
             this.game.openOverlay('modal-battle');
-            this.syncAutoToggleUI();
+            this.syncAutoPreferenceUI();
             this.startLoop();
 
             if (activeBattle.needs_launch) {
@@ -339,12 +339,30 @@
             document.getElementById('pre-battle-cry').textContent =
                 `"${encounter.battle_cry || '¡3, 2, 1... Go Shoot!'}"`;
 
-            document.getElementById('pre-modifier-title').textContent = `${mod.icon || '⚡'} ${mod.name}`;
-            document.getElementById('pre-modifier-desc').textContent = mod.desc || '';
+            const modBox = document.getElementById('pre-modifier-box');
+            const modBadge = document.getElementById('pre-modifier-badge');
+            const modDesc = document.getElementById('pre-modifier-desc');
+            const isStdMod = !mod.code || mod.code === 'none';
+            document.getElementById('pre-modifier-title').textContent = isStdMod
+                ? '⚖️ Reglamento Oficial SBBL (Estándar)'
+                : `${mod.icon || '⚡'} ${mod.name}`;
+            if (modDesc) {
+                modDesc.textContent = isStdMod ? '' : (mod.desc || '');
+                modDesc.classList.toggle('hidden', isStdMod);
+            }
+            if (modBadge) modBadge.classList.toggle('hidden', isStdMod);
+            if (modBox) {
+                modBox.className = isStdMod
+                    ? 'pixel-inset px-2.5 py-1 border-slate-700 bg-slate-900/60'
+                    : 'pixel-inset px-2.5 py-1.5 border-amber-400 bg-amber-950/25';
+            }
 
-            const wearTxt = stakes.integrity_wear > 0 ? ` · ⚠️ Desgaste -${stakes.integrity_wear}%` : '';
+            const wearTxt = stakes.integrity_wear > 0 ? ` · ⚠️-${stakes.integrity_wear}%` : '';
             document.getElementById('pre-stakes-text').textContent =
-                `🪙 +${stakes.reward_coins} Monedas · ✨ +${stakes.reward_xp} XP · ⚙️ +${stakes.reward_scrap} Chatarra${wearTxt}`;
+                `🪙+${stakes.reward_coins} · ✨+${stakes.reward_xp} XP · ⚙️+${stakes.reward_scrap}${wearTxt}`;
+
+            this.closeRivalInfo();
+            this.closePreBeyDetail();
 
             document.getElementById('pre-beylab-hint').textContent =
                 intel.beylab_hint || '📊 BEY-LAB: Analiza el Bit rival para elegir entre Xtreme Dash, Guardia Central o Contraataque.';
@@ -375,8 +393,21 @@
             this.renderPreOrderCards();
             this.syncAutoPreferenceUI();
             this.showPhase('pre_duel');
-            this.game.openOverlay('modal-battle');
-            this.startLoop();
+            // Transición clásica JRPG: destello doble rápido de 280ms antes de abrir combate
+            const curtain = document.getElementById('map-fade-curtain');
+            if (curtain) {
+                curtain.classList.remove('is-fading', 'is-battle-flash');
+                void curtain.offsetWidth;
+                curtain.classList.add('is-battle-flash');
+                setTimeout(() => {
+                    curtain.classList.remove('is-battle-flash');
+                    this.game.openOverlay('modal-battle');
+                    this.startLoop();
+                }, 260);
+            } else {
+                this.game.openOverlay('modal-battle');
+                this.startLoop();
+            }
         },
 
         setExactSlot(currentIdx, targetPos) {
@@ -384,6 +415,56 @@
             const [moved] = this.orderIds.splice(currentIdx, 1);
             this.orderIds.splice(targetPos, 0, moved);
             this.renderPreOrderCards();
+        },
+
+        moveSlot(currentIdx, delta) {
+            const targetPos = currentIdx + delta;
+            if (targetPos < 0 || targetPos >= this.orderIds.length) return;
+            this.setExactSlot(currentIdx, targetPos);
+        },
+
+        openRivalInfo() {
+            document.getElementById('modal-pre-rival-info')?.classList.remove('hidden');
+        },
+
+        closeRivalInfo() {
+            document.getElementById('modal-pre-rival-info')?.classList.add('hidden');
+        },
+
+        showPreBeyDetail(recruitId) {
+            const r = (this.game.profile?.recruits || []).find(x => Number(x.id) === Number(recruitId));
+            if (!r) return;
+            const forgeMap = this.getInventoryForgeMap();
+            const bLvl = forgeMap[`blade:${String(r.blade_id || '').trim().toLowerCase()}`] || 0;
+            const rLvl = forgeMap[`ratchet:${String(r.ratchet_id || '').trim().toLowerCase()}`] || 0;
+            const biLvl = forgeMap[`bit:${String(r.bit_id || '').trim().toLowerCase()}`] || 0;
+            const stats = r.base_stats || { atk: 12, def: 12, sta: 12 };
+            const tKey = this.inferRecruitType(r.blade_id, r.bit_id);
+            const tBadge = TYPE_BADGES[tKey] || TYPE_BADGES.balance;
+            const passive = PASSIVE_LABELS[r.passive_code] || PASSIVE_LABELS.steady_launch;
+
+            document.getElementById('pre-bey-detail-title').textContent = `${r.custom_name} · BEY NV.${r.level} · ★${r.affinity || 1}`;
+            document.getElementById('pre-bey-detail-body').innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <span class="inline-block text-xs px-1.5 py-0.5 border ${tBadge.cls}">${tBadge.label}</span>
+                    <span class="text-xs text-purple-300">${this.esc(passive)}</span>
+                </div>
+                <div class="pixel-inset p-2 bg-slate-900 text-amber-200 text-sm leading-snug">
+                    <div>${this.esc(r.blade_id)} <strong class="text-cyan-300">+${bLvl}</strong></div>
+                    <div>${this.esc(r.ratchet_id)} <strong class="text-cyan-300">+${rLvl}</strong> · ${this.esc(r.bit_id)} <strong class="text-cyan-300">+${biLvl}</strong></div>
+                </div>
+                <div class="flex justify-between text-xs text-slate-300 px-1">
+                    <span>⚔️ ATK ${stats.atk ?? 12}</span>
+                    <span>🛡️ DEF ${stats.def ?? 12}</span>
+                    <span>🌀 STA ${stats.sta ?? 12}</span>
+                    <span>🔧 ${r.integrity ?? 100}%</span>
+                </div>
+            `;
+            document.getElementById('modal-pre-bey-detail')?.classList.remove('hidden');
+        },
+
+        closePreBeyDetail() {
+            document.getElementById('modal-pre-bey-detail')?.classList.add('hidden');
         },
 
         inferRecruitType(blade = '', bit = '') {
@@ -408,9 +489,18 @@
             if (!c || !this.game.loader) return;
             const ctx = c.getContext('2d');
             ctx.clearRect(0, 0, c.width, c.height);
-            const ox = Math.floor((c.width - 24 * scale) / 2);
-            const oy = Math.floor((c.height - 32 * scale) / 2);
-            this.game.loader.drawPaperDoll(ctx, avatarCfg, ox, oy, scale, { dir, walkFrame: 0 });
+            if (typeof this.game.loader.drawTrainerSprite64 === 'function') {
+                const isEnemy = canvasId.includes('enemy');
+                this.game.loader.drawTrainerSprite64(ctx, avatarCfg, {
+                    alignment: isEnemy ? 'rival' : 'ally',
+                    facingLeft: dir === 'left' || isEnemy,
+                    expression: isEnemy ? 'angry' : 'neutral',
+                });
+            } else {
+                const ox = Math.floor((c.width - 24 * scale) / 2);
+                const oy = Math.floor((c.height - 32 * scale) / 2);
+                this.game.loader.drawPaperDoll(ctx, avatarCfg, ox, oy, scale, { dir, walkFrame: 0 });
+            }
         },
 
         renderPreOrderCards() {
@@ -430,67 +520,47 @@
 
                 const tKey = this.inferRecruitType(r.blade_id, r.bit_id);
                 const tBadge = TYPE_BADGES[tKey] || TYPE_BADGES.balance;
-                const stats = r.base_stats || { atk: 12, def: 12, sta: 12 };
-                const intColor = r.integrity >= 70 ? 'bg-emerald-400' : (r.integrity >= 40 ? 'bg-amber-400' : 'bg-rose-500');
-                const lowIntBadge = Number(r.integrity ?? 100) <= 40
-                    ? `<span class="font-pixel text-[7px] px-1 py-0.5 bg-rose-950 border border-rose-500 text-rose-300">⚠️ DAÑADO</span>`
-                    : '';
-
-                const posButtons = this.orderIds.map((_, pIdx) => `
-                    <button type="button"
-                            onclick="RpgBattleArena.setExactSlot(${idx}, ${pIdx})"
-                            class="px-2 py-0.5 font-pixel text-[8px] border ${idx === pIdx ? 'bg-amber-400 text-slate-950 border-yellow-100' : 'bg-slate-900 text-slate-300 border-slate-600 hover:border-amber-400'}">
-                        ${pIdx + 1}º
-                    </button>
-                `).join('');
+                const tIcon = tKey === 'attack' ? '⚔️' : (tKey === 'defense' ? '🛡️' : (tKey === 'stamina' ? '🌀' : '⚖️'));
+                const intVal = Number(r.integrity ?? 100);
+                const isLowInt = intVal <= 40;
+                const intCls = isLowInt ? 'text-rose-300 font-bold' : (intVal < 75 ? 'text-amber-300' : 'text-emerald-300');
+                const comboTxt = `${r.blade_id}${bLvl ? '+' + bLvl : ''} · ${r.ratchet_id}${rLvl ? '+' + rLvl : ''} · ${r.bit_id}${biLvl ? '+' + biLvl : ''}`;
 
                 return `
-                    <div class="pixel-inset p-2.5 flex flex-col justify-between gap-2 ${Number(r.integrity ?? 100) <= 40 ? 'border-rose-500 bg-rose-950/20' : (idx === 0 ? 'border-amber-400 bg-amber-950/15' : 'border-slate-700')}">
-                        <div>
-                            <div class="flex items-center justify-between gap-1">
-                                <span class="font-pixel text-[9px] px-1.5 py-0.5 bg-amber-500 text-slate-950">
-                                    SALIDA ${idx + 1}º
-                                </span>
-                                <div class="flex items-center gap-1">
-                                    ${lowIntBadge}
-                                    <span class="font-pixel text-[9px] px-1.5 py-0.5 bg-cyan-500/20 border border-cyan-400 text-cyan-200">
-                                        BEY NV.${r.level}
-                                    </span>
+                    <div class="pixel-inset px-2 py-1.5 flex items-center justify-between gap-2 ${isLowInt ? 'border-rose-500 bg-rose-950/20' : (idx === 0 ? 'border-amber-400 bg-amber-950/15' : 'border-slate-700')}">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="font-pixel text-[9px] w-7 h-7 shrink-0 flex items-center justify-center border ${idx === 0 ? 'bg-amber-400 text-slate-950 border-yellow-100' : 'bg-slate-900 text-amber-300 border-slate-600'}">
+                                ${idx + 1}º
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-xs shrink-0" title="${this.esc(tBadge.label)}">${tIcon}</span>
+                                    <span class="font-pixel text-[9px] text-white truncate">${this.esc(r.custom_name)}</span>
+                                    <span class="font-pixel text-[8px] text-cyan-300 shrink-0">NV.${r.level}</span>
                                 </div>
-                            </div>
-
-                            <div class="mt-1.5 flex items-center justify-between gap-1">
-                                <div class="font-pixel text-[9px] text-white truncate">${this.esc(r.custom_name)}</div>
-                                <span class="text-sm text-amber-300 shrink-0">★${r.affinity || 1}</span>
-                            </div>
-
-                            <div class="mt-1 flex flex-wrap gap-1">
-                                <span class="inline-block text-xs px-1.5 py-0.5 border ${tBadge.cls}">${tBadge.label}</span>
-                            </div>
-                            <div class="mt-1 text-xs text-purple-300 truncate">${this.esc(PASSIVE_LABELS[r.passive_code] || PASSIVE_LABELS.steady_launch)}</div>
-
-                            <div class="mt-1.5 bg-slate-950 border border-slate-700 px-2 py-1 text-sm text-amber-200 leading-tight">
-                                <div>${this.esc(r.blade_id)} <strong class="text-cyan-300">+${bLvl}</strong></div>
-                                <div>${this.esc(r.ratchet_id)} <strong class="text-cyan-300">+${rLvl}</strong> · ${this.esc(r.bit_id)} <strong class="text-cyan-300">+${biLvl}</strong></div>
-                            </div>
-
-                            <div class="mt-1 text-xs text-slate-400 flex justify-between">
-                                <span>ATK ${stats.atk ?? 12}</span>
-                                <span>DEF ${stats.def ?? 12}</span>
-                                <span>STA ${stats.sta ?? 12}</span>
-                            </div>
-
-                            <div class="mt-1.5 flex items-center gap-1.5 text-xs">
-                                <span class="text-slate-300">🔧 ${r.integrity}%</span>
-                                <div class="flex-1 h-2 bg-slate-950 border border-slate-700">
-                                    <div class="h-full ${intColor}" style="width:${r.integrity}%"></div>
+                                <div class="flex items-center justify-between gap-1.5 mt-0.5 text-xs">
+                                    <span class="text-amber-200/90 truncate">${this.esc(comboTxt)}</span>
+                                    <span class="${intCls} shrink-0">🔧${intVal}%</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between gap-1">
-                            <span class="text-xs text-slate-400">Puesto:</span>
-                            <div class="flex items-center gap-1">${posButtons}</div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="RpgBattleArena.showPreBeyDetail(${r.id})"
+                                    class="px-1.5 py-1 font-pixel text-[8px] border border-cyan-500/60 bg-slate-900 text-cyan-300 hover:border-cyan-300"
+                                    title="Ver stats y pasiva">
+                                ℹ️
+                            </button>
+                            <button type="button" ${idx === 0 ? 'disabled' : ''} onclick="RpgBattleArena.moveSlot(${idx}, -1)"
+                                    class="px-1.5 py-1 font-pixel text-[8px] border ${idx === 0 ? 'border-slate-800 text-slate-600 cursor-not-allowed' : 'border-slate-600 bg-slate-900 text-amber-300 hover:border-amber-400'}"
+                                    title="Subir turno">
+                                ▲
+                            </button>
+                            <button type="button" ${idx === this.orderIds.length - 1 ? 'disabled' : ''} onclick="RpgBattleArena.moveSlot(${idx}, 1)"
+                                    class="px-1.5 py-1 font-pixel text-[8px] border ${idx === this.orderIds.length - 1 ? 'border-slate-800 text-slate-600 cursor-not-allowed' : 'border-slate-600 bg-slate-900 text-amber-300 hover:border-amber-400'}"
+                                    title="Bajar turno">
+                                ▼
+                            </button>
                         </div>
                     </div>
                 `;
@@ -513,19 +583,49 @@
         // =========================================================================
         // FASE 2: MINI-JUEGO DE LANZAMIENTO ("3, 2, 1, ¡GO SHOOT!")
         // =========================================================================
+        playCountdownTone(freq = 440, dur = 0.11, type = 'square') {
+            try {
+                if (this.game?.sfxEnabled === false) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                if (!this._cdAudioCtx) this._cdAudioCtx = new AudioCtx();
+                if (this._cdAudioCtx.state === 'suspended') this._cdAudioCtx.resume();
+                const osc = this._cdAudioCtx.createOscillator();
+                const gain = this._cdAudioCtx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.08, this._cdAudioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this._cdAudioCtx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this._cdAudioCtx.destination);
+                osc.start();
+                osc.stop(this._cdAudioCtx.currentTime + dur);
+            } catch (_) {}
+        },
+
+        clearLaunchCountdownTimers() {
+            (this._countdownTimers || []).forEach(id => clearTimeout(id));
+            this._countdownTimers = [];
+        },
+
         openLaunchPhase(forRotation = false) {
+            this.clearLaunchCountdownTimers();
             this.hideFinishBanner();
             this.awaitingFinishAck = false;
             this.showPhase('launch');
             this.launch.active = true;
             this.launch.locked = false;
+            this.launch.readyToShoot = false;
             this.launch.forRotation = forRotation;
             this.launch.startTime = performance.now();
-            this.launch.cursor = 0.08;
+            this.launch.cursor = 0.04;
 
             let beyLabel = 'TU BEYBLADE';
             let upgradeTotal = 0;
             let beyLevel = 1;
+            const myBladerLvl = this.game.getPlayerLevel
+                ? this.game.getPlayerLevel()
+                : Math.max(1, Math.floor((this.game.profile?.xp_total || 0) / 100) + 1);
 
             if (forRotation && this.battle && this.battle.active_player) {
                 const p = this.battle.active_player;
@@ -545,18 +645,22 @@
                 }
             }
 
-            // Escalar dificultad de lanzamiento y Hype inicial según nivel de forja de piezas y nivel del Bey
-            const perfectWidthPct = Math.min(34, 14 + (upgradeTotal * 1.4) + Math.min(6, (beyLevel - 1) * 0.6));
-            const goodWidthPct = Math.min(72, 50 + (upgradeTotal * 1.2));
-            const masteryHype = Math.min(45, (upgradeTotal * 3) + Math.min(15, (beyLevel - 1) * 2));
+            // Escalar zona verde, overdrive y Hype inicial según Nivel de Blader + forja + nivel del Bey
+            const bladerOverdrive = Math.min(18, Math.floor(Math.max(0, myBladerLvl - 1) * 0.25));
+            const bladerHype = Math.min(25, Math.floor(Math.max(0, myBladerLvl - 1) * 0.35));
+            const perfectWidthPct = Math.min(34, 13 + (upgradeTotal * 0.8) + Math.min(8, (myBladerLvl - 1) * 0.16));
+            const goodWidthPct = Math.min(72, 48 + (upgradeTotal * 0.9) + Math.min(10, (myBladerLvl - 1) * 0.18));
+            const masteryHype = Math.min(45, (upgradeTotal * 2) + Math.min(15, (beyLevel - 1) * 2)) + bladerHype;
 
             this.launch.perfectHalfWidth = (perfectWidthPct / 100) / 2;
             this.launch.goodHalfWidth = (goodWidthPct / 100) / 2;
-            this.launch.periodMs = 1550 + (upgradeTotal * 40) + Math.min(250, (beyLevel - 1) * 18);
+            this.launch.periodMs = 1480 + (upgradeTotal * 25) + Math.min(280, (myBladerLvl - 1) * 6);
             this.launch.masteryHype = masteryHype;
+            this.launch.bladerOverdrive = bladerOverdrive;
 
             const zp = document.getElementById('launch-zone-perfect');
             const zg = document.getElementById('launch-zone-good');
+            const cursorEl = document.getElementById('launch-cursor');
             if (zp) {
                 zp.style.left = `${(50 - perfectWidthPct / 2).toFixed(1)}%`;
                 zp.style.width = `${perfectWidthPct.toFixed(1)}%`;
@@ -565,20 +669,57 @@
                 zg.style.left = `${(50 - goodWidthPct / 2).toFixed(1)}%`;
                 zg.style.width = `${goodWidthPct.toFixed(1)}%`;
             }
+            if (cursorEl) cursorEl.style.left = '4%';
 
             document.getElementById('launch-bey-label').textContent = `LANZANDO: ${beyLabel}`;
             const mb = document.getElementById('launch-mastery-badge');
             if (mb) {
-                mb.textContent = `✨ Maestría (+${upgradeTotal} Forja · NV.${beyLevel}): Zona Dorada ${Math.round(perfectWidthPct)}% · Hype Inicial +${masteryHype}%`;
+                mb.textContent = `🔥 Blader NV.${myBladerLvl} (+${bladerOverdrive}% Overdrive) · Zona Verde ${Math.round(perfectWidthPct)}% · Hype +${masteryHype}%`;
             }
-            document.getElementById('launch-result-badge').textContent = '¡CLAVA LA ZONA DORADA CENTRAL!';
-            document.getElementById('launch-result-badge').className = 'font-pixel text-[10px] text-amber-300';
-            document.getElementById('btn-lock-launch').disabled = false;
+
+            const cdEl = document.getElementById('launch-countdown-display');
+            const resBadge = document.getElementById('launch-result-badge');
+            const btn = document.getElementById('btn-lock-launch');
+
+            const steps = [
+                { delay: 0,    text: '3...',         cls: 'font-pixel text-2xl sm:text-3xl text-cyan-300 scale-110 drop-shadow-[2px_2px_0_#000]', btnTxt: '⏳ PREPÁRATE... 3', freq: 440, dur: 0.11 },
+                { delay: 560,  text: '2...',         cls: 'font-pixel text-2xl sm:text-3xl text-amber-300 scale-110 drop-shadow-[2px_2px_0_#000]', btnTxt: '⏳ PREPÁRATE... 2', freq: 523, dur: 0.11 },
+                { delay: 1120, text: '1...',         cls: 'font-pixel text-2xl sm:text-3xl text-rose-400 scale-115 drop-shadow-[2px_2px_0_#000]', btnTxt: '⏳ PREPÁRATE... 1', freq: 659, dur: 0.12 },
+                { delay: 1680, text: '¡GO SHOOT!',   cls: 'font-pixel text-2xl sm:text-3xl text-emerald-400 scale-125 drop-shadow-[0_0_14px_rgba(52,211,153,0.9)]', btnTxt: '🎯 ¡LANZAR AHORA! (TOCA / ESPACIO)', freq: 880, dur: 0.22, go: true },
+            ];
+
+            if (btn) btn.disabled = true;
+            if (resBadge) {
+                resBadge.textContent = 'ESPERA AL ¡GO SHOOT! Y CLAVA LA ZONA VERDE (100% STAMINA)';
+                resBadge.className = 'font-pixel text-[10px] text-amber-300';
+            }
+
+            this._countdownTimers = steps.map((st) => setTimeout(() => {
+                if (!this.launch.active || this.phase !== 'launch') return;
+                if (cdEl) {
+                    cdEl.textContent = st.text;
+                    cdEl.className = st.cls;
+                }
+                if (btn) {
+                    btn.textContent = st.btnTxt;
+                    btn.disabled = !st.go;
+                }
+                this.playCountdownTone(st.freq, st.dur, st.go ? 'sawtooth' : 'square');
+                if (st.go) {
+                    this.launch.readyToShoot = true;
+                    this.launch.startTime = performance.now();
+                    if (resBadge) {
+                        resBadge.textContent = '⚡ ¡¡GO SHOOT!! ¡CLAVA LA ZONA VERDE PARA 100% STAMINA!';
+                        resBadge.className = 'font-pixel text-[10px] text-emerald-300';
+                    }
+                    if (navigator.vibrate) navigator.vibrate(25);
+                }
+            }, st.delay));
         },
 
         updateLaunchBar(now) {
-            if (!this.launch.active || this.launch.locked) return;
-            const period = this.launch.periodMs || 1650;
+            if (!this.launch.active || this.launch.locked || !this.launch.readyToShoot) return;
+            const period = this.launch.periodMs || 1550;
             const t = ((now - this.launch.startTime) % period) / period;
             this.launch.cursor = t < 0.5 ? (t * 2) : (2 - t * 2);
 
@@ -589,26 +730,33 @@
         },
 
         async lockLaunch() {
-            if (!this.launch.active || this.launch.locked) return;
+            if (!this.launch.active || this.launch.locked || !this.launch.readyToShoot) return;
             this.launch.locked = true;
+            this.clearLaunchCountdownTimers();
             document.getElementById('btn-lock-launch').disabled = true;
 
             const distFromCenter = Math.abs(this.launch.cursor - 0.5);
             let quality = 'miss';
-            let label = '⚠️ LANZAMIENTO INCLINADO (MISS)';
+            let accuracy = Math.max(10, Math.min(99, Math.round(100 - (distFromCenter / 0.5) * 85)));
+            let label = `⚠️ LANZAMIENTO DESVIADO (${accuracy}% · ~${Math.round(55 + (accuracy / 68) * 20)}% STAMINA)`;
             let cls = 'font-pixel text-[10px] text-rose-400';
 
             if (distFromCenter <= this.launch.perfectHalfWidth) {
                 quality = 'perfect';
-                label = `🌟 ¡PERFECT LAUNCH! (+RPM & +${28 + this.launch.masteryHype}% HYPE)`;
-                cls = 'font-pixel text-[10px] text-amber-300';
+                accuracy = 100;
+                const ov = this.launch.bladerOverdrive || 0;
+                label = `🌟 ¡GO SHOOT PERFECTO! ${100 + ov}% STAMINA · +${28 + this.launch.masteryHype}% HYPE`;
+                cls = 'font-pixel text-[10px] text-emerald-300';
                 if (navigator.vibrate) navigator.vibrate([35, 25, 65]);
             } else if (distFromCenter <= this.launch.goodHalfWidth) {
                 quality = 'good';
-                label = `⚡ ¡BUEN LANZAMIENTO! (+${12 + Math.round(this.launch.masteryHype * 0.7)}% HYPE)`;
-                cls = 'font-pixel text-[10px] text-cyan-300';
+                accuracy = Math.max(70, Math.min(89, accuracy));
+                const estPct = Math.round(76 + ((accuracy - 68) / 22) * 23);
+                label = `⚡ ¡BUEN LANZAMIENTO! ${estPct}% STAMINA · +${12 + Math.round(this.launch.masteryHype * 0.65)}% HYPE`;
+                cls = 'font-pixel text-[10px] text-amber-300';
                 if (navigator.vibrate) navigator.vibrate(25);
             } else {
+                accuracy = Math.min(67, accuracy);
                 if (navigator.vibrate) navigator.vibrate([70, 40, 70]);
             }
 
@@ -617,9 +765,10 @@
             badge.className = cls;
 
             if (!this.launch.forRotation) {
-                await this.startBattleOnServer(quality);
+                await this.startBattleOnServer(quality, accuracy);
             } else {
                 this.pendingLaunchQuality = quality;
+                this.pendingLaunchAccuracy = accuracy;
                 setTimeout(() => {
                     this.launch.active = false;
                     if (this.battle && this.battle.active_player) {
@@ -627,7 +776,7 @@
                         if (quality === 'perfect') {
                             this.battle.active_player.hype = Math.min(100, (this.battle.active_player.hype || 0) + 28 + mBonus);
                         } else if (quality === 'good') {
-                            this.battle.active_player.hype = Math.min(100, (this.battle.active_player.hype || 0) + 12 + Math.round(mBonus * 0.7));
+                            this.battle.active_player.hype = Math.min(100, (this.battle.active_player.hype || 0) + 12 + Math.round(mBonus * 0.65));
                         }
                         if (this.battle.active_player.hype >= 100 && this.battle.blocked_moves) {
                             delete this.battle.blocked_moves.signature_move;
@@ -640,7 +789,7 @@
             }
         },
 
-        async startBattleOnServer(launchQuality) {
+        async startBattleOnServer(launchQuality, launchAccuracy = null) {
             const isTourney = Boolean(this.game.tournamentState?.active);
             const tRound = this.game.tournamentState?.round || 1;
 
@@ -653,6 +802,7 @@
                         battle_kind: isTourney ? 'tournament' : this.battleKind,
                         stadium: this.stadium,
                         launch_quality: launchQuality,
+                        launch_accuracy: launchAccuracy,
                         is_tournament: isTourney,
                         tournament_round: isTourney ? tRound : 1,
                     }),
@@ -662,12 +812,14 @@
 
                 this.battle = data.battle;
                 this.pendingLaunchQuality = null;
+                this.pendingLaunchAccuracy = null;
 
                 setTimeout(() => {
                     this.launch.active = false;
                     this.showPhase('arena');
                     this.resetBeyPositions();
                     this.renderArenaTelemetry();
+                    this.renderRoundBreakdown(null);
                     this.setCombatFeed(this.battle.log?.[this.battle.log.length - 1]?.narrative || '¡Beys en el estadio! Elige tu maniobra.');
                 }, 550);
             } catch (err) {
@@ -719,19 +871,94 @@
             if (pPartsEl) pPartsEl.textContent = `${p.combo.blade} +${ppl.blade ?? 0} · ${p.combo.ratchet} +${ppl.ratchet ?? 0} · ${p.combo.bit} +${ppl.bit ?? 0}`;
             if (ePartsEl) ePartsEl.textContent = `${e.combo.blade} +${epl.blade ?? 0} · ${e.combo.ratchet} +${epl.ratchet ?? 0} · ${e.combo.bit} +${epl.bit ?? 0}`;
 
+            // Insignia de Combo Secreto descubierto/activo
+            const pSecEl = document.getElementById('tel-p-secret');
+            const eSecEl = document.getElementById('tel-e-secret');
+            if (pSecEl) {
+                if (p.secret_combo?.name) {
+                    pSecEl.textContent = `✨ ${p.secret_combo.name}`;
+                    pSecEl.title = p.secret_combo.desc || '';
+                    pSecEl.classList.remove('hidden');
+                } else {
+                    pSecEl.classList.add('hidden');
+                }
+            }
+            if (eSecEl) {
+                if (e.secret_combo?.name) {
+                    eSecEl.textContent = `✨ ${e.secret_combo.name}`;
+                    eSecEl.title = e.secret_combo.desc || '';
+                    eSecEl.classList.remove('hidden');
+                } else {
+                    eSecEl.classList.add('hidden');
+                }
+            }
+
             // Dibujar Avatares estilo Pokémon (Tú abajo-izquierda de espaldas 'up', Rival arriba-derecha de frente 'down')
             this.drawBattleAvatar('arena-player-avatar', this.game.profile.avatar_config, 'up', 2);
             this.drawBattleAvatar('arena-enemy-avatar', b.enemy_meta.avatar_config || this.game.seedToAvatar(b.enemy_meta.avatar_seed, b.enemy_meta.npc_type), 'down', 2);
 
-            this.setBar('tel-p-rpm', p.rpm, '%');
+            this.setStaminaBar('tel-p-rpm', p.stamina ?? p.rpm, p.max_stamina ?? 100);
             this.setBar('tel-p-stab', p.stability, '%');
             this.setBar('tel-p-hype', p.hype, '%');
 
-            this.setBar('tel-e-rpm', e.rpm, '%');
+            this.setStaminaBar('tel-e-rpm', e.stamina ?? e.rpm, e.max_stamina ?? 100);
             this.setBar('tel-e-stab', e.stability, '%');
             this.setBar('tel-e-hype', e.hype, '%');
 
             this.renderManeuverButtons();
+        },
+
+        setStaminaBar(prefix, cur, maxVal) {
+            const safeMax = Math.max(1, Math.round(maxVal || 100));
+            const safeCur = Math.max(0, Math.round(cur || 0));
+            const pct = Math.max(0, Math.min(100, Math.round((safeCur / safeMax) * 100)));
+            const fill = document.getElementById(prefix + '-bar');
+            const txt = document.getElementById(prefix + '-val');
+            if (fill) {
+                fill.style.width = `${pct}%`;
+                fill.className = `h-full transition-all ${pct <= 25 ? 'bg-rose-500' : (pct <= 55 ? 'bg-amber-400' : 'bg-emerald-400')}`;
+            }
+            if (txt) txt.textContent = `${safeCur}/${safeMax} HP`;
+        },
+
+        renderRoundBreakdown(ev) {
+            const panel = document.getElementById('arena-breakdown-panel');
+            if (!panel) return;
+            const bd = ev?.breakdown;
+            if (!bd) {
+                panel.classList.add('hidden');
+                return;
+            }
+            const wonClash = bd.clash_winner === 'player';
+            const clashBadge = wonClash
+                ? '<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400 text-emerald-300 font-semibold">✅ GANAS CRUCE</span>'
+                : '<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-400 text-rose-300 font-semibold">⚠️ RIVAL GANA CRUCE</span>';
+
+            let chainHtml = '';
+            if (bd.crit_triggered) {
+                const defBadge = bd.defense_held
+                    ? `<span class="text-cyan-300">🛡️ DEFENSA BLOQUEA (${bd.defense_chance}%)</span>`
+                    : `<span class="text-rose-300 font-semibold">💔 DEFENSA ROTA (${bd.defense_chance}%)</span>`;
+                chainHtml = `<span class="text-amber-300 font-semibold">💥 ¡CRÍTICO! (${bd.crit_chance}%)</span> → ${defBadge}`;
+            } else {
+                chainHtml = `<span class="text-slate-400">Sin crítico (${bd.crit_chance}%)</span>`;
+            }
+
+            panel.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1.5">${clashBadge} <span class="text-slate-200">${this.esc(bd.clash_reason || '')}</span></div>
+                    <div class="text-[11px] font-semibold">
+                        <span class="text-cyan-300">Tú -${bd.dmg_to_player_hp ?? 0} HP</span>
+                        <span class="text-slate-500 mx-1">|</span>
+                        <span class="text-rose-300">Rival -${bd.dmg_to_enemy_hp ?? 0} HP</span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-1.5 text-[11px] border-t border-slate-800 pt-1">
+                    <div>${chainHtml}</div>
+                    ${bd.finish_reason ? `<div class="text-amber-200 font-semibold">🏁 ${this.esc(bd.finish_reason)}</div>` : ''}
+                </div>
+            `;
+            panel.classList.remove('hidden');
         },
 
         setBar(prefix, val, suffix = '') {
@@ -763,7 +990,7 @@
                 const blockReason = blocked[m.code] || null;
                 const isDisabled = this.animatingClash || Boolean(blockReason);
                 const subText = blockReason ? `🔒 ${blockReason}` : m.hint;
-                const glow = (m.code === 'signature_move' && !blockReason) ? 'ring-2 ring-amber-300 animate-pulse' : '';
+                const glow = (m.code === 'signature_move' && !blockReason) ? 'hype-ready-glow ring-2 ring-amber-300' : '';
 
                 return `
                     <button type="button"
@@ -786,6 +1013,7 @@
 
             const url = global.RPG_PLAY_BOOT.routes.battleRoundTpl.replace('__ID__', this.battle.id);
             const launchToSend = this.pendingLaunchQuality;
+            const accToSend = this.pendingLaunchAccuracy ?? null;
 
             try {
                 const res = await fetch(url, {
@@ -794,6 +1022,7 @@
                     body: JSON.stringify({
                         move: moveCode,
                         launch_quality: launchToSend,
+                        launch_accuracy: accToSend,
                     }),
                 });
                 const data = await res.json();
@@ -802,6 +1031,7 @@
                 }
 
                 this.pendingLaunchQuality = null;
+                this.pendingLaunchAccuracy = null;
                 const prevBattle = this.battle;
                 const nextBattle = data.battle;
 
@@ -890,6 +1120,7 @@
                     ${wonPoint ? '¡PUNTO PARA TI!' : 'PUNTO RIVAL'} · ${nextBattle.player_score} - ${nextBattle.enemy_score}
                 </div>
                 <div class="text-sm font-bold leading-tight mt-1 text-slate-100">${this.esc(ev.player_bey)} vs ${this.esc(ev.enemy_bey)}</div>
+                ${ev.breakdown?.finish_reason ? `<div class="text-xs text-amber-200 mt-1">${this.esc(ev.breakdown.finish_reason)}</div>` : ''}
             `;
             box.classList.remove('hidden');
         },
@@ -945,6 +1176,7 @@
                     fx.pBey.x = 152; fx.pBey.y = 88;
                     fx.eBey.x = 168; fx.eBey.y = 88;
                     fx.hitStopUntil = performance.now() + 140; // Hit-stop claro de 140ms
+                    fx.slowMoUntil = performance.now() + 580;  // Cámara lenta dramática tras el choque (440ms)
                     fx.shake = ev.critical_hit || ev.point_scored ? 10 : 5;
                     fx.flashColor = ev.finish_type === 'xtreme' ? '#fde047' : (ev.critical_hit ? '#f43f5e' : '#38bdf8');
                     fx.flashAlpha = 0.55;
@@ -952,13 +1184,14 @@
                     if (!this.autoMode && navigator.vibrate && (ev.critical_hit || ev.point_scored)) navigator.vibrate(40);
 
                     if (ev.telemetry_after) {
-                        this.setBar('tel-p-rpm', ev.telemetry_after.player.rpm, '%');
+                        this.setStaminaBar('tel-p-rpm', ev.telemetry_after.player.stamina ?? ev.telemetry_after.player.rpm, ev.telemetry_after.player.max_stamina ?? 100);
                         this.setBar('tel-p-stab', ev.telemetry_after.player.stability, '%');
                         this.setBar('tel-p-hype', ev.telemetry_after.player.hype, '%');
-                        this.setBar('tel-e-rpm', ev.telemetry_after.enemy.rpm, '%');
+                        this.setStaminaBar('tel-e-rpm', ev.telemetry_after.enemy.stamina ?? ev.telemetry_after.enemy.rpm, ev.telemetry_after.enemy.max_stamina ?? 100);
                         this.setBar('tel-e-stab', ev.telemetry_after.enemy.stability, '%');
                         this.setBar('tel-e-hype', ev.telemetry_after.enemy.hype, '%');
                     }
+                    this.renderRoundBreakdown(ev);
 
                     if (ev.rival_reaction) {
                         this.showRivalBubble(ev.rival_reaction);
@@ -1012,14 +1245,24 @@
         },
 
         spawnSparks(x, y, count, color) {
+            if (!Array.isArray(this.arenaFx.shockwaves)) this.arenaFx.shockwaves = [];
+            // Onda expansiva circular cinematográfica en el punto de impacto
+            this.arenaFx.shockwaves.push({
+                x, y,
+                r: 4,
+                maxR: count >= 24 ? 68 : 46,
+                alpha: 0.92,
+                color: color || '#fde047',
+            });
             for (let i = 0; i < count; i++) {
-                const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-                const spd = 1.3 + Math.random() * 3.2;
+                const ang = (Math.PI * 2 * i) / count + Math.random() * 0.45;
+                const spd = 1.4 + Math.random() * 3.5;
                 this.arenaFx.sparks.push({
                     x, y,
                     vx: Math.cos(ang) * spd,
-                    vy: Math.sin(ang) * spd,
+                    vy: Math.sin(ang) * spd - 0.8,
                     life: 24 + Math.floor(Math.random() * 14),
+                    maxLife: 38,
                     color,
                 });
             }
@@ -1059,6 +1302,10 @@
             const H = 176;
             const fx = this.arenaFx;
             const isHitStopped = now < fx.hitStopUntil;
+            const isSlowMo = !isHitStopped && now < (fx.slowMoUntil || 0);
+            if (isSlowMo && (this.tick % 3 !== 0)) {
+                return;
+            }
 
             ctx.save();
             ctx.fillStyle = this.stadium === 'corrupt' ? '#140824' : '#060b16';
@@ -1083,13 +1330,78 @@
             const cy = 84;
             const outerR = 74;
 
+            // Sombra exterior 3D del estadio
+            ctx.save();
+            const shadowBowl = ctx.createRadialGradient(cx, cy + 4, outerR * 0.65, cx, cy + 4, outerR + 10);
+            shadowBowl.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+            shadowBowl.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = shadowBowl;
+            ctx.beginPath();
+            ctx.arc(cx, cy + 4, outerR + 10, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Plato cóncavo HD-2D con profundidad 3D simulada
+            const dishGrad = ctx.createRadialGradient(cx - 12, cy - 14, 6, cx, cy, outerR);
+            if (this.stadium === 'corrupt') {
+                dishGrad.addColorStop(0, '#3b1c6e');
+                dishGrad.addColorStop(0.55, '#1e1035');
+                dishGrad.addColorStop(1, '#090414');
+            } else if (this.stadium === 'street') {
+                dishGrad.addColorStop(0, '#273449');
+                dishGrad.addColorStop(0.6, '#141c2c');
+                dishGrad.addColorStop(1, '#080c16');
+            } else {
+                dishGrad.addColorStop(0, '#1e3a5f');
+                dishGrad.addColorStop(0.58, '#0f172a');
+                dishGrad.addColorStop(1, '#040812');
+            }
             ctx.beginPath();
             ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-            ctx.fillStyle = this.stadium === 'corrupt' ? '#1e1035' : '#0f172a';
+            ctx.fillStyle = dishGrad;
             ctx.fill();
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = this.stadium === 'corrupt' ? '#a855f7' : (this.stadium === 'xtreme' ? '#22d3ee' : '#64748b');
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = this.stadium === 'corrupt' ? '#c084fc' : (this.stadium === 'xtreme' ? '#22d3ee' : '#94a3b8');
             ctx.stroke();
+
+            // Focos cenitales HD-2D girando suavemente sobre el plato
+            ctx.globalCompositeOperation = 'lighter';
+            const spotAngle = this.tick * 0.025;
+            const sx1 = cx + Math.cos(spotAngle) * 32;
+            const sy1 = cy + Math.sin(spotAngle) * 20;
+            const spotGrad = ctx.createRadialGradient(sx1, sy1, 2, sx1, sy1, 56);
+            spotGrad.addColorStop(0, this.stadium === 'corrupt' ? 'rgba(192, 132, 252, 0.22)' : 'rgba(56, 189, 248, 0.20)');
+            spotGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            ctx.fillStyle = spotGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR - 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Detalle característico del plato según tipo de estadio
+            if (this.stadium === 'corrupt') {
+                const cPulse = 0.25 + Math.abs(Math.sin(this.tick * 0.08)) * 0.35;
+                ctx.strokeStyle = `rgba(192, 132, 252, ${cPulse.toFixed(2)})`;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(cx - 48, cy - 22); ctx.lineTo(cx - 12, cy - 4); ctx.lineTo(cx - 28, cy + 32);
+                ctx.moveTo(cx + 44, cy + 18); ctx.lineTo(cx + 14, cy + 2); ctx.lineTo(cx + 30, cy - 30);
+                ctx.stroke();
+            } else if (this.stadium === 'street') {
+                // Líneas urbanas de tiza en asfalto
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(cx - 56, cy); ctx.lineTo(cx + 56, cy);
+                ctx.moveTo(cx, cy - 56); ctx.lineTo(cx, cy + 56);
+                ctx.stroke();
+            } else {
+                // Anillo interior de alta velocidad en Estadio Xtreme
+                ctx.beginPath();
+                ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(34, 211, 238, 0.20)';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            }
 
             const railColor = fx.goldenRailAlpha > 0.05
                 ? `rgba(250, 204, 21, ${Math.min(1, 0.45 + fx.goldenRailAlpha)})`
@@ -1102,8 +1414,9 @@
                 const a = (Math.PI * 2 * i) / 36;
                 const tx = Math.round(cx + Math.cos(a) * (outerR - 6));
                 const ty = Math.round(cy + Math.sin(a) * (outerR - 6));
-                ctx.fillStyle = railColor;
-                ctx.fillRect(tx - 1, ty - 1, 3, 3);
+                const glint = ((i - Math.floor(this.tick * 0.45)) % 12 + 12) % 12 === 0;
+                ctx.fillStyle = glint ? '#ffffff' : railColor;
+                ctx.fillRect(tx - 1, ty - 1, glint ? 3.5 : 2.5, glint ? 3.5 : 2.5);
             }
 
             ctx.beginPath();
@@ -1120,8 +1433,10 @@
             const pSpinning = !(fx.mode === 'finish_spin' && fx.finishLoser === 'player' && fx.pBey.wobble >= 3.8);
             const eSpinning = !(fx.mode === 'finish_spin' && fx.finishLoser === 'enemy' && fx.eBey.wobble >= 3.8);
 
-            this.drawBeyWithTrail(ctx, fx.pBey, pSpinning ? 80 : 0);
-            this.drawBeyWithTrail(ctx, fx.eBey, eSpinning ? 80 : 0);
+            const pType = this.battle?.active_player?.type || 'balance';
+            const eType = this.battle?.active_enemy?.type || 'balance';
+            this.drawBeyWithTrail(ctx, fx.pBey, pSpinning ? 80 : 0, pType);
+            this.drawBeyWithTrail(ctx, fx.eBey, eSpinning ? 80 : 0, eType);
 
             // Piezas desmontadas en Burst Finish con etiqueta clara (BLADE / RATCHET / BIT)
             fx.burstParts.forEach((pt) => {
@@ -1142,21 +1457,54 @@
                 ctx.strokeRect(-pt.size, -pt.size, pt.size * 2, pt.size * 2);
                 ctx.restore();
 
-                ctx.font = '10px VT323, monospace';
+                ctx.font = 'bold 10px Rajdhani, sans-serif';
                 ctx.fillStyle = '#fef08a';
-                ctx.fillText(pt.part, Math.round(pt.x) - 12, Math.round(pt.y) - pt.size - 3);
+                ctx.fillText(pt.part, Math.round(pt.x) - 14, Math.round(pt.y) - pt.size - 3);
             });
 
+            // Ondas expansivas circulares (shockwaves) en los impactos
+            if (Array.isArray(fx.shockwaves) && fx.shockwaves.length) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                fx.shockwaves = fx.shockwaves.filter((sw) => {
+                    if (!isHitStopped) {
+                        sw.r += (sw.maxR - sw.r) * 0.22 + 1.5;
+                        sw.alpha -= 0.065;
+                    }
+                    if (sw.alpha <= 0) return false;
+                    ctx.strokeStyle = sw.color;
+                    ctx.globalAlpha = Math.max(0, sw.alpha);
+                    ctx.lineWidth = Math.max(1, sw.alpha * 4);
+                    ctx.beginPath();
+                    ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    return true;
+                });
+                ctx.restore();
+            }
+
+            // Chispas con gravedad y brillo aditivo
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
             fx.sparks = fx.sparks.filter((sp) => {
                 if (!isHitStopped) {
                     sp.x += sp.vx;
                     sp.y += sp.vy;
+                    sp.vy += 0.14; // gravedad
+                    sp.vx *= 0.98;
                     sp.life--;
                 }
-                ctx.fillStyle = sp.color;
-                ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 3, 3);
+                const a = Math.max(0, sp.life / (sp.maxLife || 34));
+                ctx.globalAlpha = a;
+                ctx.strokeStyle = sp.color;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(sp.x, sp.y);
+                ctx.lineTo(sp.x - sp.vx * 1.8, sp.y - sp.vy * 1.8);
+                ctx.stroke();
                 return sp.life > 0;
             });
+            ctx.restore();
 
             if (fx.flashAlpha > 0) {
                 ctx.fillStyle = fx.flashColor || '#ffffff';
@@ -1212,36 +1560,123 @@
 
             bey.angle += 0.42;
             bey.trail.push({ x: bey.x, y: bey.y });
-            if (bey.trail.length > 9) bey.trail.shift();
+            if (bey.trail.length > 13) bey.trail.shift();
         },
 
-        drawBeyWithTrail(ctx, bey, rpm) {
+        drawBeyWithTrail(ctx, bey, rpm, beyType = 'balance') {
             if (!bey.visible) return;
-            if (rpm > 5) {
-                bey.trail.forEach((pt, idx) => {
-                    ctx.fillStyle = this.arenaFx.goldenRailAlpha > 0.2 ? '#fde047' : bey.color;
-                    ctx.globalAlpha = (idx + 1) / (bey.trail.length * 2.2);
-                    ctx.fillRect(Math.round(pt.x) - 3, Math.round(pt.y) - 3, 6, 6);
-                });
-                ctx.globalAlpha = 1;
+            const trailColors = {
+                attack:  '#f97316',
+                defense: '#22d3ee',
+                stamina: '#34d399',
+                balance: '#fbbf24',
+            };
+            const pTrailSkin = (bey === this.arenaFx.pBey) ? (this.game?.profile?.avatar_config?.trail_skin || 'classic') : 'classic';
+            const skinTrailMap = {
+                violet_lightning: '#c084fc',
+                solar_gold:       '#fbbf24',
+                ice_nova:         '#7dd3fc',
+                crimson_flare:    '#fb7185',
+            };
+            const trailHex = this.arenaFx.goldenRailAlpha > 0.2
+                ? '#fde047'
+                : (skinTrailMap[pTrailSkin] || trailColors[beyType] || bey.color || '#22d3ee');
+
+            if (rpm > 5 && bey.trail.length >= 2) {
+                // Estela curva desvanecida con brillo neón HD-2D
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.lineCap = 'round';
+                for (let idx = 1; idx < bey.trail.length; idx++) {
+                    const p0 = bey.trail[idx - 1];
+                    const p1 = bey.trail[idx];
+                    const ratio = idx / bey.trail.length;
+                    ctx.strokeStyle = trailHex;
+                    ctx.globalAlpha = ratio * 0.72;
+                    ctx.lineWidth = Math.max(1.5, ratio * 7.5);
+                    ctx.beginPath();
+                    ctx.moveTo(p0.x, p0.y);
+                    ctx.lineTo(p1.x, p1.y);
+                    ctx.stroke();
+                }
+                ctx.restore();
             }
 
             const wobbleOffset = (rpm > 5 && bey.wobble) ? Math.sin(this.tick * 0.7) * bey.wobble : 0;
             const bx = Math.round(bey.x + wobbleOffset);
             const by = Math.round(bey.y);
 
+            // Sombra sobre el plato del estadio
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+            ctx.beginPath();
+            ctx.ellipse(bx, by + 7, 10, 4, 0, 0, Math.PI * 2);
+            ctx.fill();
+
             ctx.save();
             ctx.translate(bx, by);
             if (rpm > 5) ctx.rotate(bey.angle);
             else ctx.rotate(0.35); // Inclinado y detenido tras Spin Finish
 
-            ctx.fillStyle = bey.color;
-            ctx.fillRect(-9, -9, 18, 18);
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(-6, -6, 12, 12);
-            ctx.fillStyle = '#e2e8f0';
-            ctx.fillRect(-10, -2, 20, 4);
-            ctx.fillRect(-2, -10, 4, 20);
+            if (beyType === 'attack') {
+                // Blade de Ataque: 3 puntas agresivas con filo metálico
+                ctx.fillStyle = bey.color;
+                for (let k = 0; k < 3; k++) {
+                    ctx.save();
+                    ctx.rotate((Math.PI * 2 * k) / 3);
+                    ctx.fillRect(-4, -12, 8, 9);
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(-2, -12, 4, 3);
+                    ctx.restore();
+                }
+                ctx.beginPath();
+                ctx.arc(0, 0, 7, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+            } else if (beyType === 'defense') {
+                // Blade de Defensa: escudo octogonal sólido con borde metálico
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                for (let k = 0; k < 8; k++) {
+                    const a = (Math.PI * 2 * k) / 8;
+                    const px = Math.cos(a) * 11;
+                    const py = Math.sin(a) * 11;
+                    if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(0, 0, 8, 0, Math.PI * 2);
+                ctx.fillStyle = bey.color;
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(0, 0, 5, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+            } else if (beyType === 'stamina') {
+                // Blade de Resistencia: anillo exterior liso y brillante de alta inercia
+                ctx.beginPath();
+                ctx.arc(0, 0, 11, 0, Math.PI * 2);
+                ctx.fillStyle = bey.color;
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = '#f8fafc';
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.fillStyle = '#0f172a';
+                ctx.fill();
+            } else {
+                // Blade de Equilibrio: estrella de 4 vértices
+                ctx.fillStyle = bey.color;
+                ctx.fillRect(-9, -9, 18, 18);
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(-6, -6, 12, 12);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(-11, -2, 22, 4);
+                ctx.fillRect(-2, -11, 4, 22);
+            }
+
+            // Núcleo (Gear Chip)
             ctx.fillStyle = bey.core;
             ctx.fillRect(-3, -3, 6, 6);
             ctx.restore();
@@ -1298,7 +1733,7 @@
             document.getElementById('post-rewards-box').innerHTML = `
                 <div class="text-xl text-white italic">"${this.esc(rw.dialogue || '')}"</div>
                 <div class="mt-1.5 font-pixel text-[9px] text-amber-300">
-                    +${rw.xp} XP · +${rw.coins} 🪙 · +${rw.scrap} ⚙️
+                    +${rw.xp} XP${rw.xp_capped ? ' (TOPE NV)' : ''} · +${rw.coins} 🪙 · +${rw.scrap} ⚙️
                     ${rw.integrity_wear > 0 ? ` · DESGASTE -${rw.integrity_wear}%` : ''}
                 </div>
                 ${milestoneHtml}
@@ -1308,7 +1743,14 @@
             const contracts = this.game.profile.contracts_json || {};
             const isMidTourney = Boolean(this.game.tournamentState?.active && this.game.tournamentState.round < this.game.tournamentState.totalRounds);
 
-            if (victory && !isMidTourney) {
+            const isDraftSim = Boolean(
+                b.enemy_meta?.npc_type === 'national_draft_ai' || b.enemy_meta?.national_mode === 'draft'
+            );
+            if (victory && b.enemy_meta?.real_user_id && this.game.markRoamerDefeated) {
+                this.game.markRoamerDefeated(b.enemy_meta.real_user_id);
+            }
+
+            if (victory && !isMidTourney && !isDraftSim) {
                 const stdCount = (contracts.standard ?? contracts.basic ?? 0);
                 const econ = this.game.globalSettings?.economy || {};
                 const rarityKey = (b.enemy_meta.rarity || 'silver').toLowerCase();
@@ -1344,24 +1786,75 @@
 
             const contBtn = document.getElementById('btn-post-continue');
             const isTournamentFinalWin = Boolean(
-                this.game.tournamentState?.active && victory && this.game.tournamentState.round >= this.game.tournamentState.totalRounds
+                victory && (
+                    (this.game.tournamentState?.active && this.game.tournamentState.round >= this.game.tournamentState.totalRounds) ||
+                    b.enemy_meta?.is_tournament_final
+                )
             );
-            const isVegaWin = Boolean(victory && b.enemy_meta?.npc_type === 'park_boss' && !this.game.flags?.cin_vega_seen);
-            const isVexWin = Boolean(victory && b.enemy_meta?.avatar_seed === 'aberracion_vex' && !this.game.flags?.cin_vex_seen);
+            const mapIdStr = String(this.game.currentMap?.id || '');
+            const isJerezMap = mapIdStr.startsWith('jerez_');
+            const isSevillaMap = mapIdStr.startsWith('sevilla_');
+            const isMalagaMap = mapIdStr.startsWith('malaga_');
+            const isMadridMap = mapIdStr.startsWith('madrid_');
+            const seed = b.enemy_meta?.avatar_seed || '';
+            const flags = this.game.flags || {};
 
-            if (isTournamentFinalWin) {
-                this.game.pendingCinematicKey = 'tournament_coronation';
+            const isHqJudgeWin = Boolean(victory && ((b.enemy_meta?.npc_type === 'judge' && isJerezMap) || flags.jerez_hq_judge_defeated) && !flags.cin_hq_judge_seen);
+            const isVegaWin = Boolean(victory && ((b.enemy_meta?.npc_type === 'park_boss' && isJerezMap) || flags.boss_jerez_parque_defeated) && !flags.cin_vega_seen);
+            const isJerezChampWin = Boolean(victory && ((isTournamentFinalWin && isJerezMap) || flags.jerez_tournament_champion) && !flags.cin_coronation_seen);
+            const isVexWin = Boolean(victory && (seed === 'aberracion_vex' || flags.aberracion_vex_defeated) && !flags.cin_vex_seen);
+            const isSevillaDaniWin = Boolean(victory && (seed === 'sevilla_dani_rival' || flags.sevilla_dani_duel_done) && !flags.cin_sevilla_dani_seen);
+            const isSevillaChampWin = Boolean(victory && ((isTournamentFinalWin && isSevillaMap) || flags.sevilla_tournament_champion) && !flags.cin_sevilla_regional_seen);
+            const isPibeWin = Boolean(victory && (seed === 'sevilla_pibe_calavera' || (b.enemy_meta?.npc_type === 'park_boss' && isSevillaMap) || flags.sevilla_pibe_defeated) && !flags.cin_pibe_seen);
+            const isCalifaWin = Boolean(victory && (seed === 'cordoba_califa_boss' || flags.cordoba_califa_defeated) && !flags.cin_califa_seen);
+            const isGranadaDaniWin = Boolean(victory && (seed === 'granada_dani_corrupt' || flags.granada_dani_redeemed) && !flags.cin_dani_redemption_seen);
+            const isMalagaChampWin = Boolean(victory && ((isTournamentFinalWin && isMalagaMap) || flags.malaga_tournament_champion) && !flags.cin_malaga_regional_seen);
+            const isMalvaWin = Boolean(victory && (seed === 'malaga_malva_cmd' || flags.malaga_malva_defeated) && !flags.cin_malva_rescue_seen);
+            const isMadridChampWin = Boolean(victory && ((isTournamentFinalWin && isMadridMap) || flags.madrid_tournament_champion) && !flags.cin_auditor_reveal_seen);
+            const isAuditorWin = Boolean(victory && (seed === 'madrid_high_auditor' || flags.madrid_auditor_defeated) && !flags.cin_madrid_collapse_seen);
+            const isBcnVexWin = Boolean(victory && (seed === 'bcn_vex_final' || flags.bcn_pabellon_cleared) && !flags.cin_bcn_justice_seen);
+            const isBcnDaniWin = Boolean(victory && (seed === 'bcn_dani_redeemed' || flags.bcn_epilogue_champion) && !flags.cin_ending_credits_seen);
+
+            this.game.pendingCinematicKey = null;
+            if (isBcnDaniWin) {
+                this.game.pendingCinematicKey = 'ending_credits';
+            } else if (isBcnVexWin) {
+                this.game.pendingCinematicKey = 'bcn_justice';
+            } else if (isAuditorWin) {
+                this.game.pendingCinematicKey = 'madrid_collapse';
+            } else if (isMadridChampWin) {
+                this.game.pendingCinematicKey = 'auditor_reveal';
+            } else if (isMalvaWin) {
+                this.game.pendingCinematicKey = 'malva_defeat_rescue';
+            } else if (isMalagaChampWin) {
+                this.game.pendingCinematicKey = 'malaga_regional_win';
+            } else if (isGranadaDaniWin) {
+                this.game.pendingCinematicKey = 'dani_redemption';
+            } else if (isCalifaWin) {
+                this.game.pendingCinematicKey = 'cordoba_califa_victory';
+            } else if (isPibeWin) {
+                this.game.pendingCinematicKey = 'pibe_victory';
+            } else if (isSevillaChampWin) {
+                this.game.pendingCinematicKey = 'sevilla_regional_win';
+            } else if (isSevillaDaniWin) {
+                this.game.pendingCinematicKey = 'sevilla_dani_victory';
             } else if (isVexWin) {
                 this.game.pendingCinematicKey = 'vex_gate_open';
+            } else if (isJerezChampWin) {
+                this.game.pendingCinematicKey = 'tournament_coronation';
             } else if (isVegaWin) {
                 this.game.pendingCinematicKey = 'vega_victory';
+            } else if (isHqJudgeWin) {
+                this.game.pendingCinematicKey = 'hq_judge_victory';
             }
 
             if (this.game.tournamentState?.active && victory && this.game.tournamentState.round < this.game.tournamentState.totalRounds) {
                 contBtn.textContent = `VER CUADRO · RONDA ${this.game.tournamentState.round + 1}/${this.game.tournamentState.totalRounds} >`;
                 contBtn.onclick = () => this.game.advanceTournamentRound();
             } else {
-                this.game.tournamentState = null;
+                if (b.battle_kind === 'tournament') {
+                    this.game.tournamentState = null;
+                }
                 contBtn.textContent = this.game.pendingCinematicKey ? '🎬 VER ESCENA DE HISTORIA' : 'VOLVER AL MAPA';
                 contBtn.onclick = () => this.closeBattleModal();
             }

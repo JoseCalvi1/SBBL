@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#070b16">
     <title>Jugando · SBBL: Las Murallas del Reino</title>
@@ -10,7 +10,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" rel="stylesheet">
 
     <style>
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -20,58 +20,87 @@
             width: 100%;
             height: 100dvh;
             overflow: hidden;
-            background: #070b16;
-            color: #f8fafc;
-            font-family: 'VT323', monospace;
+            background: radial-gradient(circle at 50% 0%, #0f172a 0%, #050811 75%);
+            color: #f1f5f9;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
             user-select: none;
+            -webkit-font-smoothing: antialiased;
         }
-        .font-pixel { font-family: 'Press Start 2P', monospace; }
-        .pixelated {
+        .font-epic {
+            font-family: 'Cinzel', Georgia, serif;
+            letter-spacing: 0.05em;
+        }
+        .font-pixel {
+            font-family: 'Rajdhani', system-ui, sans-serif;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+        .pixelated,
+        #overworld-canvas,
+        #dlg-portrait-canvas,
+        #cin-canvas,
+        #prologue-canvas,
+        #pre-player-avatar,
+        #pre-enemy-avatar {
             image-rendering: -moz-crisp-edges;
             image-rendering: -webkit-crisp-edges;
             image-rendering: pixelated;
             image-rendering: crisp-edges;
         }
         .pixel-box {
-            background: rgba(15, 23, 42, 0.96);
-            border: 3px solid #cbd5e1;
-            box-shadow: 0 0 0 3px #020617, 5px 5px 0 0 #020617;
+            background: linear-gradient(160deg, rgba(13, 22, 42, 0.90), rgba(6, 11, 24, 0.95));
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(251, 191, 36, 0.42);
+            border-radius: 6px;
+            box-shadow: 0 12px 34px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
         }
         .pixel-inset {
-            background: rgba(7, 11, 22, 0.9);
-            border: 2px solid #334155;
+            background: rgba(6, 11, 22, 0.76);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            border-radius: 5px;
+            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
         }
         .pixel-btn {
-            font-family: 'Press Start 2P', monospace;
-            font-size: 10px;
-            line-height: 1.35;
-            padding: 9px 12px;
-            border: 2px solid #020617;
-            box-shadow: inset -2px -2px 0 rgba(0,0,0,0.35), inset 2px 2px 0 rgba(255,255,255,0.22), 3px 3px 0 #020617;
+            font-family: 'Rajdhani', system-ui, sans-serif;
+            font-weight: 700;
+            font-size: 12px;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            line-height: 1.25;
+            padding: 8px 12px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.24);
             cursor: pointer;
             touch-action: manipulation;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 6px;
+            transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
         }
-        .pixel-btn:active { transform: translate(1px, 1px); }
-        .pixel-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-        .pixel-btn-gold { background: #f59e0b; color: #090d1c; }
-        .pixel-btn-cyan { background: #06b6d4; color: #090d1c; }
-        .pixel-btn-emerald { background: #10b981; color: #052e16; }
-        .pixel-btn-rose { background: #e11d48; color: #fff; }
-        .pixel-btn-slate { background: #334155; color: #f8fafc; }
+        .pixel-btn:hover { filter: brightness(1.09); }
+        .pixel-btn:active { transform: translateY(1px) scale(0.985); }
+        .pixel-btn:disabled { opacity: 0.42; cursor: not-allowed; filter: none; }
+        .pixel-btn-gold { background: linear-gradient(180deg, #fcd34d 0%, #d97706 100%); color: #090d1c; border-color: #fde68a; }
+        .pixel-btn-cyan { background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%); color: #04131e; border-color: #7dd3fc; }
+        .pixel-btn-emerald { background: linear-gradient(180deg, #34d399 0%, #059669 100%); color: #022015; border-color: #6ee7b7; }
+        .pixel-btn-rose { background: linear-gradient(180deg, #fb7185 0%, #be123c 100%); color: #fff; border-color: #fda4af; }
+        .pixel-btn-slate { background: linear-gradient(180deg, rgba(51,65,85,0.92), rgba(30,41,59,0.96)); color: #f1f5f9; border-color: rgba(148,163,184,0.36); }
         .pixel-input {
-            background: #020617;
-            border: 2px solid #475569;
+            background: rgba(4, 9, 20, 0.92);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 4px;
             color: #f8fafc;
-            padding: 5px 8px;
-            font-family: 'VT323', monospace;
-            font-size: 19px;
+            padding: 6px 9px;
+            font-family: 'Inter', system-ui, sans-serif;
+            font-size: 14px;
             outline: none;
         }
-        .pixel-check { width: 18px; height: 18px; accent-color: #f59e0b; }
+        .pixel-input:focus { border-color: #fbbf24; }
+        .pixel-check { width: 17px; height: 17px; accent-color: #fbbf24; }
 
         /* Shell principal 100dvh sin solapamientos en vertical ni horizontal */
         .play-layout {
@@ -83,15 +112,20 @@
         .play-hud {
             position: relative;
             flex-shrink: 0;
-            background: #0b1120;
-            border-bottom: 3px solid #334155;
-            padding: 6px 10px;
+            background: linear-gradient(180deg, rgba(12, 19, 36, 0.96), rgba(7, 12, 24, 0.94));
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid rgba(251, 191, 36, 0.32);
+            padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 6px max(10px, env(safe-area-inset-left));
             display: flex;
             flex-wrap: wrap;
             align-items: center;
             justify-content: space-between;
             gap: 6px;
             z-index: 35;
+        }
+        #hud-map-name {
+            font-family: 'Cinzel', Georgia, serif;
+            letter-spacing: 0.05em;
         }
         .play-body {
             flex: 1;
@@ -101,8 +135,8 @@
             align-items: center;
             justify-content: center;
             position: relative;
-            padding: 6px;
-            gap: 8px;
+            padding: 2px max(2px, env(safe-area-inset-right)) max(2px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
+            gap: 4px;
         }
         .canvas-stage {
             position: relative;
@@ -115,14 +149,35 @@
         }
         .canvas-frame {
             position: relative;
-            width: min(98vw, calc((100dvh - 76px) * 11 / 10));
+            width: 100%;
+            height: 100%;
             max-width: 100%;
             max-height: 100%;
-            aspect-ratio: 11 / 10;
-            border: 3px solid #94a3b8;
-            box-shadow: 0 0 0 3px #020617, 0 10px 30px rgba(0,0,0,0.8);
-            background: #0f172a;
+            border: 1.5px solid rgba(251, 191, 36, 0.38);
+            border-radius: 6px;
+            box-shadow: 0 14px 40px rgba(0, 0, 0, 0.82), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+            background: #0a101f;
             overflow: hidden;
+        }
+        /* Efecto Maqueta Tilt-Shift Octopath: 10% superior/inferior con blur, 80% central 100% nítido */
+        .tilt-shift-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background:
+                radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 62%, rgba(4, 7, 16, 0.40) 100%),
+                linear-gradient(180deg, rgba(6, 10, 20, 0.22) 0%, rgba(6, 10, 20, 0) 10%, rgba(6, 10, 20, 0) 90%, rgba(6, 10, 20, 0.26) 100%);
+        }
+        .tilt-shift-blur {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 4;
+            backdrop-filter: blur(2px);
+            -webkit-backdrop-filter: blur(2px);
+            mask-image: linear-gradient(180deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0) 10%, rgba(0,0,0,0) 90%, rgba(0,0,0,0.92) 100%);
+            -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0) 10%, rgba(0,0,0,0) 90%, rgba(0,0,0,0.92) 100%);
         }
         #overworld-canvas {
             display: block;
@@ -142,17 +197,19 @@
             position: absolute;
             transform: translate(-50%, -100%);
             white-space: nowrap;
-            padding: 2px 7px;
-            border-radius: 3px;
-            background: rgba(2, 6, 23, 0.90);
-            border: 1.5px solid #f59e0b;
-            color: #fef08a;
-            font-family: 'VT323', ui-monospace, monospace;
-            font-size: clamp(13px, 1.35vw, 17px);
-            line-height: 1.1;
-            letter-spacing: 0.02em;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+            padding: 2px 8px;
+            border-radius: 4px;
+            background: rgba(7, 13, 26, 0.84);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(251, 191, 36, 0.65);
+            color: #fef3c7;
+            font-family: 'Rajdhani', system-ui, sans-serif;
+            font-weight: 700;
+            font-size: clamp(11px, 1.15vw, 14px);
+            line-height: 1.15;
+            letter-spacing: 0.04em;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
         }
         .map-label-pill.below {
             transform: translate(-50%, 4px);
@@ -191,15 +248,19 @@
             position: absolute;
             transform: translate(-50%, -100%);
             white-space: nowrap;
-            padding: 1px 5px;
-            border-radius: 3px;
-            background: rgba(2, 6, 23, 0.86);
-            border: 1px solid #94a3b8;
+            padding: 1px 6px;
+            border-radius: 4px;
+            background: rgba(7, 13, 26, 0.82);
+            backdrop-filter: blur(4px);
+            border: 1px solid rgba(148, 163, 184, 0.55);
             color: #f8fafc;
-            font-family: 'VT323', ui-monospace, monospace;
-            font-size: clamp(12px, 1.15vw, 15px);
-            line-height: 1.05;
-            text-shadow: 0 1px 1px #000;
+            font-family: 'Rajdhani', system-ui, sans-serif;
+            font-weight: 700;
+            font-size: clamp(10px, 1.05vw, 13px);
+            line-height: 1.1;
+            letter-spacing: 0.03em;
+            text-shadow: 0 1px 2px #000;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
         }
         .npc-name-pill.on-fire {
             border-color: #f97316;
@@ -222,12 +283,12 @@
             }
         }
 
-        /* Controles táctiles flotantes semitransparentes estilo GBA/Switch (sin robar espacio al mapa) */
+        /* Controles táctiles flotantes semitransparentes estilo GBA/Switch (con safe-area para notch/gestos) */
         .controls-dock {
             position: absolute;
-            left: 10px;
-            right: 10px;
-            bottom: 10px;
+            left: max(10px, env(safe-area-inset-left));
+            right: max(10px, env(safe-area-inset-right));
+            bottom: max(14px, calc(env(safe-area-inset-bottom) + 8px));
             z-index: 15;
             display: flex;
             align-items: flex-end;
@@ -244,18 +305,21 @@
             opacity: 0.78;
         }
         .dpad-btn {
-            background: rgba(15, 23, 42, 0.88);
-            border: 2px solid #94a3b8;
-            box-shadow: 2px 2px 0 #020617;
+            background: rgba(11, 19, 36, 0.82);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            border-radius: 5px;
+            box-shadow: 0 4px 10px rgba(2, 6, 23, 0.65);
             color: #f8fafc;
-            font-family: 'Press Start 2P', monospace;
-            font-size: 11px;
+            font-family: 'Rajdhani', system-ui, sans-serif;
+            font-weight: 700;
+            font-size: 14px;
             display: flex;
             align-items: center;
             justify-content: center;
             touch-action: none;
         }
-        .dpad-btn:active { background: #f59e0b; color: #090d1c; opacity: 1; }
+        .dpad-btn:active { background: #fbbf24; color: #090d1c; opacity: 1; }
         .action-pad-wrap {
             display: flex;
             flex-direction: column;
@@ -267,13 +331,14 @@
             width: 62px;
             height: 62px;
             border-radius: 9999px;
-            background: rgba(225, 29, 72, 0.88);
-            border: 3px solid #fecdd3;
-            box-shadow: 0 4px 0 #881337;
-            font-family: 'Press Start 2P', monospace;
-            font-size: 16px;
+            background: linear-gradient(180deg, rgba(244, 63, 94, 0.92), rgba(159, 18, 57, 0.95));
+            border: 2px solid rgba(254, 205, 211, 0.85);
+            box-shadow: 0 6px 18px rgba(136, 19, 55, 0.65), inset 0 1px 0 rgba(255,255,255,0.35);
+            font-family: 'Cinzel', Georgia, serif;
+            font-weight: 800;
+            font-size: 20px;
             color: #fff;
-            opacity: 0.86;
+            opacity: 0.9;
         }
         .btn-action-a:active { transform: translateY(2px); opacity: 1; }
 
@@ -284,12 +349,13 @@
         @media (orientation: landscape) and (max-height: 540px) {
             .canvas-frame {
                 width: min(96vw, calc((100dvh - 56px) * 15 / 10));
+                height: auto;
                 aspect-ratio: 15 / 10;
             }
             .controls-dock {
-                left: 14px;
-                right: 14px;
-                bottom: 12px;
+                left: max(14px, env(safe-area-inset-left));
+                right: max(14px, env(safe-area-inset-right));
+                bottom: max(12px, calc(env(safe-area-inset-bottom) + 6px));
             }
             .dpad-grid {
                 grid-template-columns: repeat(3, 38px);
@@ -298,20 +364,20 @@
             .btn-action-a { width: 54px; height: 54px; font-size: 13px; }
         }
 
-        /* Modales */
+        /* Modales (respetando notch y barra inferior en móvil/fullscreen) */
         .rpg-overlay {
             position: fixed;
             inset: 0;
             z-index: 40;
             background: rgba(2, 6, 23, 0.88);
-            padding: 10px;
+            padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
             align-items: center;
             justify-content: center;
             overflow-y: auto;
         }
         .rpg-overlay-card {
             width: 100%;
-            max-height: calc(100dvh - 20px);
+            max-height: calc(100dvh - 22px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             display: flex;
             flex-direction: column;
         }
@@ -319,6 +385,68 @@
             padding: 14px;
             overflow-y: auto;
             -webkit-overflow-scrolling: touch;
+        }
+        /* Transiciones Clásicas JRPG (persiana horizontal negra 280ms + destello doble de combate 280ms) */
+        .map-fade-curtain {
+            position: absolute;
+            inset: 0;
+            background: repeating-linear-gradient(
+                180deg,
+                #020617 0px,
+                #020617 24px,
+                #090d16 24px,
+                #090d16 48px
+            );
+            transform: scaleX(0);
+            transform-origin: left center;
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease;
+            z-index: 25;
+        }
+        .map-fade-curtain.is-fading {
+            transform: scaleX(1);
+            opacity: 1;
+        }
+        @keyframes jrpgDoubleFlash {
+            0%   { opacity: 0; }
+            20%  { opacity: 0.92; }
+            42%  { opacity: 0.1; }
+            68%  { opacity: 0.95; }
+            100% { opacity: 0; }
+        }
+        .map-fade-curtain.is-battle-flash {
+            background: #f8fafc;
+            transform: scaleX(1);
+            animation: jrpgDoubleFlash 280ms ease-out forwards;
+        }
+        /* Pulso dorado para Técnica Firma cuando HYPE = 100% */
+        @keyframes hypePulseGlow {
+            0%, 100% { box-shadow: 0 0 0 2px #fde047, 0 0 12px rgba(250, 204, 21, 0.75); }
+            50%      { box-shadow: 0 0 0 3px #f97316, 0 0 20px rgba(249, 115, 22, 0.95); }
+        }
+        .hype-ready-glow {
+            animation: hypePulseGlow 1.05s infinite ease-in-out;
+        }
+        @keyframes pkmnSlideInLeft {
+            0%   { opacity: 0; transform: translateX(-28px); }
+            100% { opacity: 1; transform: translateX(0); }
+        }
+        @keyframes pkmnSlideInRight {
+            0%   { opacity: 0; transform: translateX(28px); }
+            100% { opacity: 1; transform: translateX(0); }
+        }
+        .pkmn-slide-left { animation: pkmnSlideInLeft 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .pkmn-slide-right { animation: pkmnSlideInRight 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        /* Fondo de líneas de velocidad arcade para Pantalla VS */
+        #vs-splash {
+            background-image: repeating-linear-gradient(
+                -22deg,
+                rgba(2, 6, 23, 0.96) 0px,
+                rgba(2, 6, 23, 0.96) 14px,
+                rgba(30, 41, 59, 0.92) 14px,
+                rgba(30, 41, 59, 0.92) 22px
+            );
         }
     </style>
 </head>
@@ -353,6 +481,11 @@
                     <button type="button" onclick="RpgGame.openOverlay('modal-play-settings')" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1.5" title="Ajustes">⚙</button>
                 </div>
 
+                {{-- Botón Mute Rápido (PC + Móvil) --}}
+                <button type="button" id="hud-btn-mute" onclick="RpgGame.toggleQuickMute()" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1.5" title="Silenciar / Activar Audio">
+                    🔊
+                </button>
+
                 {{-- Botón Pantalla Completa (PC + Móvil) --}}
                 <button type="button" id="hud-btn-fullscreen" onclick="RpgGame.toggleFullscreen()" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1.5" title="Pantalla Completa">
                     ⛶
@@ -377,7 +510,10 @@
             <div class="canvas-stage">
                 <div class="canvas-frame">
                     <canvas id="overworld-canvas" class="pixelated"></canvas>
+                    <div class="tilt-shift-blur" aria-hidden="true"></div>
+                    <div class="tilt-shift-overlay" aria-hidden="true"></div>
                     <div id="overworld-labels-layer" class="overworld-labels-layer" aria-hidden="true"></div>
+                    <div id="map-fade-curtain" class="map-fade-curtain" aria-hidden="true"></div>
                 </div>
 
                 {{-- Prompt contextual flotante de interacción --}}
@@ -404,24 +540,25 @@
                     </div>
                 </div>
 
-                {{-- Caja de Diálogo 16-bit con Retrato Pixel Art --}}
+                {{-- Caja de Diálogo HD-2D con Retrato 96x96 y Rim-Light --}}
                 <div id="dlg-box" onclick="RpgGame.advanceDialogue()"
-                     class="hidden absolute bottom-2 left-2 right-2 mx-auto max-w-2xl pixel-box p-3 z-30 cursor-pointer">
-                    <div class="flex items-start gap-2.5 sm:gap-3">
-                        <canvas id="dlg-portrait-canvas" width="48" height="64" class="pixelated bg-slate-950 border-2 border-slate-600 shrink-0"></canvas>
+                     class="hidden absolute left-2 right-2 mx-auto max-w-2xl pixel-box p-3 sm:p-3.5 z-30 cursor-pointer border-amber-400/60"
+                     style="bottom: max(10px, calc(env(safe-area-inset-bottom) + 6px));">
+                    <div class="flex items-start gap-3">
+                        <canvas id="dlg-portrait-canvas" width="96" height="96" class="w-16 h-16 sm:w-24 sm:h-24 rounded-md bg-slate-950 border border-amber-400/60 shadow-lg shrink-0"></canvas>
                         <div class="min-w-0 flex-1">
-                            <div class="flex items-center justify-between gap-2">
-                                <span id="dlg-speaker" class="font-pixel text-[9px] sm:text-[10px] text-amber-300 truncate"></span>
-                                <span id="dlg-role" class="text-xs sm:text-sm text-cyan-300 truncate"></span>
+                            <div class="flex items-center justify-between gap-2 border-b border-slate-700/70 pb-1">
+                                <span id="dlg-speaker" class="font-epic text-sm sm:text-base font-bold text-amber-300 truncate"></span>
+                                <span id="dlg-role" class="font-pixel text-[10px] sm:text-xs text-cyan-300 truncate"></span>
                             </div>
-                            <p id="dlg-text" class="mt-1 text-lg sm:text-2xl text-white leading-snug min-h-[2.4rem]"></p>
+                            <p id="dlg-text" class="mt-1.5 text-sm sm:text-base text-slate-100 leading-relaxed min-h-[2.6rem]"></p>
                             <div id="dlg-choices" class="hidden mt-2 flex flex-wrap gap-1.5" onclick="event.stopPropagation()"></div>
                             <div class="mt-1.5 flex items-center justify-between gap-2">
-                                <span class="font-pixel text-[7px] sm:text-[8px] text-slate-400 animate-pulse">[TOCA / E] ▼</span>
+                                <span class="font-pixel text-[10px] text-slate-400 animate-pulse">[TOCA / E] ▼</span>
                                 <div class="flex items-center gap-1.5">
-                                    <button type="button" onclick="event.stopPropagation(); RpgGame.closeDialogue()" class="pixel-btn pixel-btn-slate text-[7px] py-1 px-2">CERRAR</button>
+                                    <button type="button" onclick="event.stopPropagation(); RpgGame.closeDialogue()" class="pixel-btn pixel-btn-slate text-[10px] py-1 px-2.5">CERRAR</button>
                                     <button type="button" id="dlg-action-btn" onclick="event.stopPropagation()"
-                                            class="hidden pixel-btn pixel-btn-gold text-[8px] sm:text-[9px]"></button>
+                                            class="hidden pixel-btn pixel-btn-gold text-[10px] sm:text-xs py-1 px-3"></button>
                                 </div>
                             </div>
                         </div>
@@ -478,7 +615,7 @@
             <div class="rpg-overlay-body space-y-3 text-center">
                 <canvas id="prologue-canvas" class="pixelated w-full border-2 border-purple-500/60 bg-slate-950 mx-auto"></canvas>
                 <p class="text-xl text-slate-200 leading-snug">
-                    Tras graves incidentes en un torneo de <strong class="text-purple-300">Barcelona (BCN)</strong> —donde un grupo elitista intentó expulsar a los chavales del estadio y comprar árbitros con dinero— el Consejo Central de la SBBL cerró preventivamente <strong class="text-amber-300">Las Murallas del Reino</strong> para investigar.
+                    Tras ocurrir <strong class="text-purple-300">incidentes muy extraños en un torneo de Barcelona (BCN)</strong> —con reglas de última hora y decisiones arbitrales inexplicables—, el Consejo Central de la SBBL cerró preventivamente <strong class="text-amber-300">Las Murallas del Reino</strong> para investigar qué está pasando.
                 </p>
                 <p class="text-xl text-slate-300 leading-snug">
                     Tu viaje comienza en <strong class="text-cyan-300">Jerez de la Frontera</strong>. Un viejo amigo acaba de volver de BCN con noticias inquietantes...
@@ -593,105 +730,130 @@
             </div>
 
             <div class="rpg-overlay-body space-y-3">
-                {{-- FASE 1: PRE-DUELO COMPACTO (CERO SCROLL EN MÓVIL + DETALLES DESPLEGABLES) --}}
-                <div id="btl-phase-pre_duel" class="space-y-2.5">
-                    <div class="grid grid-cols-2 gap-2 items-center pixel-inset p-2 border-rose-500/40">
-                        <div class="flex items-center gap-2 min-w-0">
-                            <canvas id="pre-player-avatar" width="40" height="54" class="pixelated bg-slate-900 border-2 border-cyan-400 shrink-0"></canvas>
-                            <div class="min-w-0">
-                                <div id="pre-player-lvl" class="font-pixel text-[8px] sm:text-[9px] text-cyan-300 truncate">TÚ · NV.1</div>
-                                <div class="text-xs text-slate-400">Tu 3on3</div>
+                {{-- FASE 1: PRE-DUELO COMPACTO (CERO SCROLL EN MÓVIL + DETALLES EN POPOVER) --}}
+                <div id="btl-phase-pre_duel" class="space-y-2 relative">
+                    {{-- Bloque VS + Recompensa en una sola franja --}}
+                    <div class="pixel-inset p-2 border-rose-500/40 space-y-1.5">
+                        <div class="grid grid-cols-[1fr_auto_1fr] gap-2 items-center">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <canvas id="pre-player-avatar" width="64" height="64" class="w-12 h-12 rounded bg-slate-900 border-2 border-cyan-400 shrink-0 pkmn-slide-left"></canvas>
+                                <div class="min-w-0">
+                                    <div id="pre-player-lvl" class="font-pixel text-[8px] sm:text-[9px] text-cyan-300 truncate">TÚ · NV.1</div>
+                                    <div class="text-xs text-slate-400 leading-none">Tu 3on3</div>
+                                </div>
+                            </div>
+
+                            <div class="font-pixel text-[9px] text-amber-400 px-1">VS</div>
+
+                            <div class="flex items-center justify-end gap-1.5 text-right min-w-0">
+                                <div class="min-w-0">
+                                    <div id="pre-enemy-lvl" class="font-pixel text-[8px] sm:text-[9px] text-rose-300 truncate">RIVAL · NV.1</div>
+                                    <div id="pre-enemy-region" class="text-xs text-amber-300 truncate leading-none">SBBL</div>
+                                </div>
+                                <canvas id="pre-enemy-avatar" width="64" height="64" class="w-12 h-12 rounded bg-slate-900 border-2 border-rose-500 shrink-0 pkmn-slide-right"></canvas>
                             </div>
                         </div>
-                        <div class="flex items-center justify-end gap-2 text-right min-w-0">
-                            <div class="min-w-0">
-                                <div id="pre-enemy-lvl" class="font-pixel text-[8px] sm:text-[9px] text-rose-300 truncate">RIVAL · NV.1</div>
-                                <div id="pre-enemy-region" class="text-xs text-amber-300 truncate">SBBL</div>
-                            </div>
-                            <canvas id="pre-enemy-avatar" width="40" height="54" class="pixelated bg-slate-900 border-2 border-rose-500 shrink-0"></canvas>
+
+                        <div class="pt-1 border-t border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                            <span id="pre-stakes-text" class="text-emerald-300 font-semibold leading-tight"></span>
+                            <button type="button" onclick="RpgBattleArena.openRivalInfo()"
+                                    class="pixel-btn pixel-btn-slate text-[8px] py-1 px-2 shrink-0">
+                                🔍 RIVAL / BEY-LAB
+                            </button>
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        <div class="pixel-inset px-2.5 py-1.5 border-amber-500/40">
+                    {{-- Cláusula de combate (discreta si es estándar; destacada si hay modificador) --}}
+                    <div id="pre-modifier-box" class="pixel-inset px-2.5 py-1.5 border-amber-500/40">
+                        <div class="flex items-center justify-between gap-2">
                             <div id="pre-modifier-title" class="font-pixel text-[8px] text-amber-300"></div>
-                            <div id="pre-modifier-desc" class="text-xs sm:text-sm text-slate-300 leading-tight mt-0.5"></div>
+                            <span id="pre-modifier-badge" class="hidden font-pixel text-[7px] px-1.5 py-0.5 border border-amber-400 text-amber-200 bg-amber-950/50">CLÁUSULA</span>
                         </div>
-                        <div class="pixel-inset px-2.5 py-1.5 border-emerald-500/40">
-                            <div class="font-pixel text-[8px] text-emerald-300">🏆 RECOMPENSA</div>
-                            <div id="pre-stakes-text" class="text-xs sm:text-sm text-slate-200 leading-tight mt-0.5"></div>
-                        </div>
+                        <div id="pre-modifier-desc" class="text-xs text-slate-300 leading-tight mt-0.5"></div>
                     </div>
 
-                    {{-- Botón desplegable en móvil para ver Deck Rival + Bey-Lab + Grito sin saturar la pantalla --}}
-                    <button type="button" onclick="document.getElementById('pre-details-collapse').classList.toggle('hidden')"
-                            class="md:hidden pixel-btn pixel-btn-slate w-full text-[8px] py-1.5">
-                        🔍 VER DECK RIVAL Y PISTA BEY-LAB ▾
-                    </button>
-
-                    <div id="pre-details-collapse" class="hidden md:block space-y-2">
-                        <div class="pixel-inset px-2.5 py-1.5 border-cyan-500/40 bg-cyan-950/20 flex flex-col gap-1">
-                            <div id="pre-battle-cry" class="text-sm text-white italic leading-tight"></div>
-                            <div id="pre-beylab-hint" class="text-sm text-cyan-200 leading-snug"></div>
-                        </div>
-                        <div>
-                            <div class="font-pixel text-[8px] text-rose-300 mb-1">RIVAL 3on3</div>
-                            <div id="pre-enemy-deck" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
-                        </div>
-                    </div>
-
+                    {{-- Tu 3on3 en 3 filas compactas (1º · 2º · 3º) --}}
                     <div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
-                            <span class="font-pixel text-[8px] text-amber-300">TU 3on3 (1º · 2º · 3º)</span>
+                        <div class="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                            <span class="font-pixel text-[8px] text-amber-300">TU 3on3 (ORDEN DE SALIDA)</span>
                             <button type="button" id="btn-pre-quick-repair" onclick="RpgBattleArena.quickRepairInPreDuel()"
                                     class="hidden pixel-btn pixel-btn-emerald text-[8px] py-1 px-2">
                                 🔧 REPARAR
                             </button>
                         </div>
-                        <div id="pre-order-slots" class="grid grid-cols-1 sm:grid-cols-3 gap-2"></div>
+                        <div id="pre-order-slots" class="grid grid-cols-1 md:grid-cols-3 gap-1.5"></div>
                     </div>
 
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-700">
-                        <button type="button" onclick="RpgBattleArena.closeBattleModal()" class="pixel-btn pixel-btn-slate text-[9px]">
-                            RETIRARSE
+                    {{-- Botonera fija abajo --}}
+                    <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-700">
+                        <button type="button" onclick="RpgBattleArena.closeBattleModal()" class="pixel-btn pixel-btn-slate text-[8px] sm:text-[9px] px-2.5 py-2 shrink-0">
+                            SALIR
                         </button>
-                        <div class="flex flex-wrap flex-1 justify-end gap-2">
+                        <div class="flex flex-1 justify-end gap-1.5">
                             <button type="button" id="btn-pre-instant-auto" onclick="RpgBattleArena.instantAutoResolve()"
-                                    class="pixel-btn pixel-btn-emerald text-[9px] sm:text-[10px]">
-                                ⚡ AUTO (RESULTADO DIRECTO)
+                                    class="pixel-btn pixel-btn-emerald text-[8px] sm:text-[9px] px-2.5 py-2">
+                                ⚡ AUTO
                             </button>
                             <button type="button" id="btn-pre-start" onclick="RpgBattleArena.openLaunchPhase(false)"
-                                    class="pixel-btn pixel-btn-gold text-[9px] sm:text-[10px]">
-                                🎮 DUELO TÁCTICO &gt;
+                                    class="pixel-btn pixel-btn-gold text-[8px] sm:text-[9px] px-3 py-2">
+                                🎮 COMBATIR &gt;
                             </button>
                         </div>
                     </div>
-                </div>
 
-                {{-- FASE 2: MINI-JUEGO DE LANZAMIENTO (TOCA EN CUALQUIER ZONA PARA LANZAR) --}}
-                <div id="btl-phase-launch" onclick="RpgBattleArena.lockLaunch()" class="hidden space-y-3.5 py-4 text-center cursor-pointer select-none">
-                    <div id="launch-bey-label" class="font-pixel text-[10px] text-cyan-300"></div>
-                    <div id="launch-mastery-badge" class="inline-block pixel-inset px-3 py-1 text-sm sm:text-base text-emerald-300 border-emerald-500/50"></div>
-                    <div class="font-pixel text-base sm:text-xl text-white drop-shadow-[2px_2px_0_#000]">
-                        3... 2... 1... <span class="text-amber-400">¡GO SHOOT!</span>
+                    {{-- Popover flotante: Deck Rival + Grito + Pista Bey-Lab --}}
+                    <div id="modal-pre-rival-info" class="hidden absolute inset-0 z-30 bg-slate-950/95 border-2 border-cyan-500 p-3 flex flex-col justify-between gap-2 overflow-y-auto">
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between border-b border-slate-700 pb-1.5">
+                                <span class="font-pixel text-[9px] text-cyan-300">🔍 ANÁLISIS RIVAL Y BEY-LAB</span>
+                                <button type="button" onclick="RpgBattleArena.closeRivalInfo()" class="pixel-btn pixel-btn-rose text-[8px] px-2 py-1">✕</button>
+                            </div>
+                            <div class="pixel-inset px-2.5 py-1.5 border-cyan-500/40 bg-cyan-950/20 space-y-1">
+                                <div id="pre-battle-cry" class="text-sm text-white italic leading-tight"></div>
+                                <div id="pre-beylab-hint" class="text-sm text-cyan-200 leading-snug"></div>
+                            </div>
+                            <div>
+                                <div class="font-pixel text-[8px] text-rose-300 mb-1">DECK RIVAL 3on3</div>
+                                <div id="pre-enemy-deck" class="grid grid-cols-1 sm:grid-cols-3 gap-1.5"></div>
+                            </div>
+                        </div>
+                        <button type="button" onclick="RpgBattleArena.closeRivalInfo()" class="pixel-btn pixel-btn-slate w-full text-[8px] py-1.5">VOLVER AL DUELO</button>
                     </div>
 
-                    {{-- Barra Pixel Art dinámica: la Zona Dorada se ensancha con el nivel de tus piezas --}}
+                    {{-- Popover flotante: Detalle técnico de un Bey propio (Stats + Pasiva) --}}
+                    <div id="modal-pre-bey-detail" class="hidden absolute inset-x-2 top-1/2 -translate-y-1/2 z-30 bg-slate-950/95 border-2 border-amber-400 p-3 space-y-2 shadow-2xl">
+                        <div class="flex items-center justify-between border-b border-slate-700 pb-1">
+                            <span id="pre-bey-detail-title" class="font-pixel text-[9px] text-amber-300 truncate">BEY</span>
+                            <button type="button" onclick="RpgBattleArena.closePreBeyDetail()" class="pixel-btn pixel-btn-rose text-[8px] px-2 py-0.5">✕</button>
+                        </div>
+                        <div id="pre-bey-detail-body" class="text-sm text-slate-200 space-y-1.5"></div>
+                    </div>
+                </div>
+
+                {{-- FASE 2: MINI-JUEGO DE LANZAMIENTO CON CUENTA ATRÁS "3, 2, 1, ¡GO SHOOT!" --}}
+                <div id="btl-phase-launch" onclick="RpgBattleArena.lockLaunch()" class="hidden space-y-3 py-4 text-center cursor-pointer select-none">
+                    <div id="launch-bey-label" class="font-pixel text-[10px] text-cyan-300"></div>
+                    <div id="launch-mastery-badge" class="inline-block pixel-inset px-3 py-1 text-xs sm:text-sm text-emerald-300 border-emerald-500/50"></div>
+                    <div id="launch-countdown-display" class="font-pixel text-xl sm:text-2xl text-amber-300 drop-shadow-[2px_2px_0_#000] transition-transform duration-150">
+                        3...
+                    </div>
+
+                    {{-- Barra de Lanzamiento: Zona Verde Central = 100% Stamina (+ Overdrive Blader) --}}
                     <div onclick="RpgBattleArena.lockLaunch()"
                          class="relative mx-auto h-10 w-full max-w-md border-4 border-slate-300 bg-slate-950 cursor-pointer select-none overflow-hidden">
                         <div class="absolute inset-0 bg-rose-950/80"></div>
-                        <div id="launch-zone-good" class="absolute top-0 bottom-0 left-[25%] w-[50%] bg-cyan-600/65 border-x-2 border-cyan-300 transition-all"></div>
-                        <div id="launch-zone-perfect" class="absolute top-0 bottom-0 left-[43%] w-[14%] bg-amber-400 border-x-2 border-yellow-100 transition-all"></div>
+                        <div id="launch-zone-good" class="absolute top-0 bottom-0 left-[25%] w-[50%] bg-amber-500/55 border-x-2 border-amber-300 transition-all"></div>
+                        <div id="launch-zone-perfect" class="absolute top-0 bottom-0 left-[43%] w-[14%] bg-emerald-400 border-x-2 border-emerald-100 shadow-[0_0_12px_rgba(52,211,153,0.75)] transition-all"></div>
                         <div id="launch-cursor" class="absolute top-0 bottom-0 w-2 -ml-1 bg-white shadow-[0_0_8px_#fff]"></div>
                     </div>
 
                     <div id="launch-result-badge" class="font-pixel text-[10px] text-amber-300">
-                        ¡CLAVA LA ZONA DORADA CENTRAL!
+                        ESPERA AL ¡GO SHOOT! Y CLAVA LA ZONA VERDE (100% STAMINA)
                     </div>
 
                     <button type="button" id="btn-lock-launch" onclick="RpgBattleArena.lockLaunch()"
                             class="pixel-btn pixel-btn-emerald w-full max-w-md mx-auto py-3 text-xs">
-                        🎯 ¡LANZAR AHORA! (TOCA / ESPACIO)
+                        ⏳ PREPÁRATE... 3
                     </button>
                 </div>
 
@@ -712,12 +874,15 @@
                                 <span id="tel-e-name" class="font-pixel text-[8px] sm:text-[9px] text-rose-300 truncate">RIVAL</span>
                                 <span id="arena-enemy-score" class="font-pixel text-[9px] text-rose-300 shrink-0">0 / 4</span>
                             </div>
-                            <div id="tel-e-parts" class="text-xs text-amber-200 truncate"></div>
+                            <div class="flex items-center justify-between gap-1">
+                                <div id="tel-e-parts" class="text-xs text-amber-200 truncate"></div>
+                                <span id="tel-e-secret" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-purple-950/90 border border-purple-400 text-purple-200 font-semibold shrink-0"></span>
+                            </div>
                             <div class="grid grid-cols-3 gap-1.5 text-xs">
-                                <div class="flex items-center gap-1">
-                                    <span class="text-amber-200">⚡</span>
-                                    <div class="flex-1 h-2.5 bg-slate-950 border border-slate-700"><div id="tel-e-rpm-bar" class="h-full bg-amber-400 transition-all" style="width:100%"></div></div>
-                                    <span id="tel-e-rpm-val" class="text-[11px]">100%</span>
+                                <div class="flex items-center gap-1" title="Stamina (HP del Bey)">
+                                    <span class="text-emerald-300">⚡</span>
+                                    <div class="flex-1 h-2.5 bg-slate-950 border border-slate-700"><div id="tel-e-rpm-bar" class="h-full bg-emerald-400 transition-all" style="width:100%"></div></div>
+                                    <span id="tel-e-rpm-val" class="text-[11px] font-semibold text-emerald-200 shrink-0">100 HP</span>
                                 </div>
                                 <div class="flex items-center gap-1">
                                     <span class="text-cyan-200">🛡️</span>
@@ -768,12 +933,15 @@
                                 <span id="tel-p-name" class="font-pixel text-[8px] sm:text-[9px] text-cyan-300 truncate">TU BEY</span>
                                 <span id="arena-player-score" class="font-pixel text-[9px] text-amber-300 shrink-0">0 / 4</span>
                             </div>
-                            <div id="tel-p-parts" class="text-xs text-amber-200 truncate"></div>
+                            <div class="flex items-center justify-between gap-1">
+                                <div id="tel-p-parts" class="text-xs text-amber-200 truncate"></div>
+                                <span id="tel-p-secret" class="hidden text-[10px] px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-400 text-amber-200 font-semibold shrink-0"></span>
+                            </div>
                             <div class="grid grid-cols-3 gap-1.5 text-xs">
-                                <div class="flex items-center gap-1">
-                                    <span class="text-amber-200">⚡</span>
-                                    <div class="flex-1 h-2.5 bg-slate-950 border border-slate-700"><div id="tel-p-rpm-bar" class="h-full bg-amber-400 transition-all" style="width:100%"></div></div>
-                                    <span id="tel-p-rpm-val" class="text-[11px]">100%</span>
+                                <div class="flex items-center gap-1" title="Stamina (HP del Bey)">
+                                    <span class="text-emerald-300">⚡</span>
+                                    <div class="flex-1 h-2.5 bg-slate-950 border border-slate-700"><div id="tel-p-rpm-bar" class="h-full bg-emerald-400 transition-all" style="width:100%"></div></div>
+                                    <span id="tel-p-rpm-val" class="text-[11px] font-semibold text-emerald-200 shrink-0">100 HP</span>
                                 </div>
                                 <div class="flex items-center gap-1">
                                     <span class="text-cyan-200">🛡️</span>
@@ -789,9 +957,10 @@
                         </div>
                     </div>
 
-                    <div id="arena-combat-feed" class="pixel-inset px-3 py-1.5 text-base sm:text-lg text-slate-200 text-center">
+                    <div id="arena-combat-feed" class="pixel-inset px-3 py-1.5 text-sm sm:text-base text-slate-200 text-center">
                         Elige tu maniobra para iniciar el choque en el estadio.
                     </div>
+                    <div id="arena-breakdown-panel" class="hidden pixel-inset px-2.5 py-1.5 border-cyan-500/40 bg-slate-950/90 text-xs text-slate-200 space-y-1"></div>
                 </div>
 
                 {{-- FASE 4: POST-DUELO CON RESULTADO DESTACADO --}}
@@ -817,7 +986,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="flex gap-2">
                         <button type="button" onclick="RpgGame.switchBodegonTab('shop')" class="pixel-btn pixel-btn-gold text-[9px]">TIENDA</button>
-                        <button type="button" onclick="RpgGame.switchBodegonTab('workshop')" class="pixel-btn pixel-btn-cyan text-[9px]">TALLER (+0 A +5)</button>
+                        <button type="button" id="btn-bodegon-tab-workshop" onclick="RpgGame.switchBodegonTab('workshop')" class="pixel-btn pixel-btn-cyan text-[9px]">TALLER (+0 A +3)</button>
                         <button type="button" onclick="RpgGame.repairTeamAction()" class="pixel-btn pixel-btn-emerald text-[9px]">REPARAR EQUIPO</button>
                     </div>
                     <span id="bodegon-wallet" class="font-pixel text-[9px] text-amber-200"></span>
@@ -828,6 +997,12 @@
                 </div>
 
                 <div id="bodegon-tab-workshop" class="hidden space-y-2">
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" data-ws-filter="all" onclick="RpgGame.setWorkshopFilter('all')" class="pixel-btn pixel-btn-gold text-[8px] px-2 py-1">TODAS</button>
+                        <button type="button" data-ws-filter="blade" onclick="RpgGame.setWorkshopFilter('blade')" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1">BLADES</button>
+                        <button type="button" data-ws-filter="ratchet" onclick="RpgGame.setWorkshopFilter('ratchet')" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1">RATCHETS</button>
+                        <button type="button" data-ws-filter="bit" onclick="RpgGame.setWorkshopFilter('bit')" class="pixel-btn pixel-btn-slate text-[8px] px-2 py-1">BITS</button>
+                    </div>
                     <div id="bodegon-workshop-list" class="space-y-2"></div>
                 </div>
             </div>
@@ -1051,6 +1226,15 @@
 
                         <div id="nat-draft-error" class="hidden pixel-inset p-2 border-rose-500 bg-rose-950/30 text-sm text-rose-200"></div>
 
+                        <div class="pixel-inset p-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <label for="nat-draft-stadium" class="font-pixel text-[8px] text-cyan-300">🏟️ ESTADIO DEL DUELO</label>
+                            <select id="nat-draft-stadium" class="pixel-input text-sm py-1 px-2">
+                                <option value="xtreme">Estadio Xtreme (Oficial)</option>
+                                <option value="street">Estadio Callejero (Rápido)</option>
+                                <option value="corrupt">Estadio Corrupto (Alto Riesgo)</option>
+                            </select>
+                        </div>
+
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             <button type="button" id="btn-nat-draft-tactical" onclick="RpgGame.launchNationalDraft(false)" class="pixel-btn pixel-btn-gold text-[9px] py-2.5">
                                 🎮 DUELO TÁCTICO
@@ -1155,7 +1339,11 @@
     @endphp
     <script src="{{ asset('rpg/js/asset-loader.js') }}?v={{ $rpgJsVer('rpg/js/asset-loader.js') }}"></script>
     <script src="{{ asset('rpg/js/act1-maps.js') }}?v={{ $rpgJsVer('rpg/js/act1-maps.js') }}"></script>
+    <script src="{{ asset('rpg/js/act2-maps.js') }}?v={{ $rpgJsVer('rpg/js/act2-maps.js') }}"></script>
+    <script src="{{ asset('rpg/js/act3-maps.js') }}?v={{ $rpgJsVer('rpg/js/act3-maps.js') }}"></script>
+    <script src="{{ asset('rpg/js/act4-maps.js') }}?v={{ $rpgJsVer('rpg/js/act4-maps.js') }}"></script>
     <script src="{{ asset('rpg/js/battle-arena.js') }}?v={{ $rpgJsVer('rpg/js/battle-arena.js') }}"></script>
+    <script src="{{ asset('rpg/js/hd2d-renderer.js') }}?v={{ $rpgJsVer('rpg/js/hd2d-renderer.js') }}"></script>
     <script src="{{ asset('rpg/js/overworld-engine.js') }}?v={{ $rpgJsVer('rpg/js/overworld-engine.js') }}"></script>
 </body>
 </html>

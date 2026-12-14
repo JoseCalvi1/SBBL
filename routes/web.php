@@ -210,5 +210,11 @@ Route::middleware(['auth', 'admin'])->prefix('admin/rpg')->name('admin.rpg.')->g
     Route::post('/cache/clear', [RpgAdminController::class, 'clearCache'])->name('cache.clear');
     Route::put('/profiles/{profile}', [RpgAdminController::class, 'updatePlayerProfile'])->name('profiles.update');
     Route::post('/parts/sync', [RpgAdminController::class, 'syncOfficialParts'])->name('parts.sync');
+    Route::post('/parts/rebalance', [RpgAdminController::class, 'rebalanceParts'])->name('parts.rebalance');
+    Route::put('/parts/bulk', [RpgAdminController::class, 'bulkUpdateParts'])->name('parts.bulk');
     Route::put('/parts/{part}', [RpgAdminController::class, 'updatePartConfig'])->name('parts.update');
+
+    Route::post('/cosmetics', [RpgAdminController::class, 'storeCosmetic'])->name('cosmetics.store');
+    Route::put('/cosmetics/{cosmetic}', [RpgAdminController::class, 'updateCosmetic'])->name('cosmetics.update');
+    Route::post('/cosmetics/grant', [RpgAdminController::class, 'grantCosmeticToUser'])->name('cosmetics.grant');
 });

@@ -15,6 +15,7 @@ class RpgProfile extends Model
     protected $fillable = [
         'user_id',
         'blader_name',
+        'title_badge',
         'avatar_config',
         'current_act',
         'map_id',

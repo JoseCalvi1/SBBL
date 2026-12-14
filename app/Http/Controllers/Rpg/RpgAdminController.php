@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Rpg;
 
 use App\Http\Controllers\Controller;
+use App\Models\Rpg\RpgCosmetic;
 use App\Models\Rpg\RpgFeaturedBlader;
 use App\Models\Rpg\RpgPartConfig;
 use App\Models\Rpg\RpgProfile;
 use App\Models\Rpg\RpgSetting;
+use App\Models\Rpg\RpgUserCosmetic;
 use App\Models\User;
 use App\Services\Rpg\RpgConfigService;
 use App\Services\Rpg\RpgPartService;
@@ -62,6 +64,10 @@ class RpgAdminController extends Controller
             ->orderBy('part_code')
             ->get();
 
+        $cosmetics = \Illuminate\Support\Facades\Schema::hasTable('rpg_cosmetics')
+            ? RpgCosmetic::withCount('userCosmetics')->orderBy('category')->orderBy('id')->get()
+            : collect();
+
         return view('rpg.admin.index', compact(
             'settingsMap',
             'featuredBladers',
@@ -69,7 +75,8 @@ class RpgAdminController extends Controller
             'parts',
             'stats',
             'rpgProfiles',
-            'partsPool'
+            'partsPool',
+            'cosmetics'
         ));
     }
 
@@ -162,6 +169,7 @@ class RpgAdminController extends Controller
     {
         $validated = $this->validateFeaturedBlader($request);
         $blader = RpgFeaturedBlader::create($validated);
+        $this->configService->clearCache();
 
         return response()->json([
             'success' => true,
@@ -174,6 +182,7 @@ class RpgAdminController extends Controller
     {
         $validated = $this->validateFeaturedBlader($request, true);
         $blader->update($validated);
+        $this->configService->clearCache();
 
         return response()->json([
             'success' => true,
@@ -185,6 +194,7 @@ class RpgAdminController extends Controller
     public function destroyFeaturedBlader(RpgFeaturedBlader $blader)
     {
         $blader->delete();
+        $this->configService->clearCache();
 
         return response()->json([
             'success' => true,
@@ -238,6 +248,78 @@ class RpgAdminController extends Controller
             'success' => true,
             'message' => "Pieza {$part->part_code} guardada y sincronizada en el RPG.",
             'part'    => $part->fresh(),
+        ]);
+    }
+
+    public function bulkUpdateParts(Request $request)
+    {
+        $validated = $request->validate([
+            'parts'              => 'required|array|min:1|max:500',
+            'parts.*.id'         => 'required|integer|exists:rpg_parts_config,id',
+            'parts.*.is_enabled' => 'required|boolean',
+            'parts.*.part_type'  => 'required|in:attack,defense,stamina,balance',
+            'parts.*.atk'        => 'required|integer|min:1|max:99',
+            'parts.*.def'        => 'required|integer|min:1|max:99',
+            'parts.*.sta'        => 'required|integer|min:1|max:99',
+            'parts.*.spd'        => 'required|integer|min:1|max:99',
+            'parts.*.rarity'     => 'required|in:silver,gold,epic,legendary,xtreme',
+            'parts.*.shop_price' => 'nullable|integer|min:10|max:50000',
+            'parts.*.point_cost' => 'sometimes|integer|min:1|max:100',
+        ]);
+
+        $items = $validated['parts'];
+        $updatedCount = 0;
+
+        DB::transaction(function () use ($items, &$updatedCount) {
+            $ids = array_column($items, 'id');
+            $models = RpgPartConfig::whereIn('id', $ids)->get()->keyBy('id');
+
+            foreach ($items as $row) {
+                $model = $models->get((int) $row['id']);
+                if (!$model) {
+                    continue;
+                }
+
+                $attrs = [
+                    'is_enabled' => (bool) $row['is_enabled'],
+                    'part_type'  => $row['part_type'],
+                    'atk'        => (int) $row['atk'],
+                    'def'        => (int) $row['def'],
+                    'sta'        => (int) $row['sta'],
+                    'spd'        => (int) $row['spd'],
+                    'rarity'     => $row['rarity'],
+                    'shop_price' => $row['shop_price'] !== null ? (int) $row['shop_price'] : null,
+                ];
+                if (array_key_exists('point_cost', $row)) {
+                    $attrs['point_cost'] = (int) $row['point_cost'];
+                }
+
+                $model->fill($attrs);
+                if ($model->isDirty()) {
+                    $model->save();
+                    $updatedCount++;
+                }
+            }
+        });
+
+        $this->partService->clearCache();
+
+        return response()->json([
+            'success'       => true,
+            'message'       => "Actualización en lote completada: {$updatedCount} pieza(s) modificada(s) y sincronizada(s).",
+            'updated_count' => $updatedCount,
+            'parts'         => RpgPartConfig::orderBy('part_category')->orderBy('part_code')->get(),
+        ]);
+    }
+
+    public function rebalanceParts()
+    {
+        $updated = $this->partService->rebalanceCatalog();
+
+        return response()->json([
+            'success' => true,
+            'message' => "Se han rebalanceado {$updated} piezas con stats, rarezas y puntos Draft diferenciados.",
+            'parts'   => RpgPartConfig::orderBy('part_category')->orderBy('part_code')->get(),
         ]);
     }
 
@@ -331,5 +413,96 @@ class RpgAdminController extends Controller
         }
 
         return $data;
+    }
+
+    /**
+     * Crea una nueva skin / cosmético desde el panel admin.
+     */
+    public function storeCosmetic(Request $request)
+    {
+        $data = $request->validate([
+            'code'           => 'required|string|max:80|alpha_dash|unique:rpg_cosmetics,code',
+            'name'           => 'required|string|max:120',
+            'category'       => 'required|in:outfit,hat,launcher,trail,portrait_frame',
+            'rarity'         => 'required|in:Gratis,Raro,Épico,Legendario',
+            'price_coins'    => 'nullable|integer|min:0|max:999999',
+            'price_eur'      => 'nullable|numeric|min:0|max:999.99',
+            'is_purchasable' => 'sometimes|boolean',
+            'is_active'      => 'sometimes|boolean',
+            'preview_data'   => 'nullable|array',
+        ]);
+
+        $cosmetic = RpgCosmetic::create([
+            'code'           => strtolower(trim($data['code'])),
+            'name'           => trim($data['name']),
+            'category'       => $data['category'],
+            'rarity'         => $data['rarity'],
+            'price_coins'    => $data['price_coins'] ?? null,
+            'price_eur'      => $data['price_eur'] ?? null,
+            'is_purchasable' => (bool) ($data['is_purchasable'] ?? false),
+            'is_active'      => (bool) ($data['is_active'] ?? true),
+            'preview_data'   => $data['preview_data'] ?? [],
+        ]);
+
+        return response()->json([
+            'success'  => true,
+            'message'  => "Skin '{$cosmetic->name}' creada correctamente.",
+            'cosmetic' => $cosmetic,
+        ], 201);
+    }
+
+    /**
+     * Actualiza precio, venta o estado de una skin existente.
+     */
+    public function updateCosmetic(Request $request, RpgCosmetic $cosmetic)
+    {
+        $data = $request->validate([
+            'name'           => 'sometimes|string|max:120',
+            'rarity'         => 'sometimes|in:Gratis,Raro,Épico,Legendario',
+            'price_coins'    => 'nullable|integer|min:0|max:999999',
+            'price_eur'      => 'nullable|numeric|min:0|max:999.99',
+            'is_purchasable' => 'sometimes|boolean',
+            'is_active'      => 'sometimes|boolean',
+        ]);
+
+        $cosmetic->fill($data);
+        $cosmetic->save();
+
+        return response()->json([
+            'success'  => true,
+            'message'  => "Skin '{$cosmetic->name}' actualizada.",
+            'cosmetic' => $cosmetic,
+        ]);
+    }
+
+    /**
+     * Asigna manualmente una skin a un usuario (premios presenciales, BeyCon, eventos).
+     */
+    public function grantCosmeticToUser(Request $request)
+    {
+        $data = $request->validate([
+            'user_id'         => 'required|integer|exists:users,id',
+            'rpg_cosmetic_id' => 'required|integer|exists:rpg_cosmetics,id',
+            'acquired_via'    => 'sometimes|in:starter,event,shop_coins,shop_eur',
+        ]);
+
+        $user = User::findOrFail((int) $data['user_id']);
+        $cosmetic = RpgCosmetic::findOrFail((int) $data['rpg_cosmetic_id']);
+
+        RpgUserCosmetic::firstOrCreate(
+            [
+                'user_id'         => $user->id,
+                'rpg_cosmetic_id' => $cosmetic->id,
+            ],
+            [
+                'acquired_via' => $data['acquired_via'] ?? 'event',
+                'created_at'   => now(),
+            ]
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => "Skin '{$cosmetic->name}' asignada a {$user->name}.",
+        ]);
     }
 }

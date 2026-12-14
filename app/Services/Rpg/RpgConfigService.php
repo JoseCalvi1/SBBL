@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 class RpgConfigService
 {
     public const CACHE_KEY = 'rpg:settings:map:v1';
+    public const STORY_NAMES_CACHE_KEY = 'rpg:story:names:v1';
     public const CACHE_TTL_SECONDS = 86400; // 24 horas
 
     /**
@@ -87,6 +88,116 @@ class RpgConfigService
     public function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+        Cache::forget(self::STORY_NAMES_CACHE_KEY);
+    }
+
+    /**
+     * Mapa role_key => display_name actual desde rpg_featured_bladers (cacheado 10 min).
+     */
+    public function getStoryNameMap(): array
+    {
+        return Cache::remember(self::STORY_NAMES_CACHE_KEY, 600, function () {
+            $defaults = [
+                'friend_partner'       => 'Dani',
+                'hq_judge'             => 'Juez Curro',
+                'park_judge'           => 'Comandante Vega',
+                'frontier_spy'         => 'Espía Vex',
+                'sevilla_judge'        => 'El Pibe Calavera',
+                'cordoba_scout'        => 'Maestro Califa',
+                'granada_captain'      => 'Capitana Alba',
+                'malaga_judge'         => 'Capitán Levante',
+                'aberration_commander' => 'Comandante Malva',
+                'madrid_director'      => 'Comisario Velázquez',
+                'high_auditor'         => 'El Alto Auditor',
+                'bcn_archivist'        => 'Jueza Montjuïc',
+            ];
+
+            if (!\Illuminate\Support\Facades\Schema::hasTable('rpg_featured_bladers')) {
+                return $defaults;
+            }
+
+            $rows = \App\Models\Rpg\RpgFeaturedBlader::whereNotNull('story_role_key')
+                ->where('is_active', true)
+                ->pluck('display_name', 'story_role_key')
+                ->all();
+
+            foreach ($rows as $role => $name) {
+                $clean = trim((string) $name);
+                if ($clean !== '') {
+                    $defaults[$role] = $clean;
+                }
+            }
+
+            return $defaults;
+        });
+    }
+
+    public function getStoryName(string $roleKey, string $fallback = ''): string
+    {
+        $map = $this->getStoryNameMap();
+        return $map[$roleKey] ?? $fallback;
+    }
+
+    /**
+     * Reemplaza dinámicamente placeholders ({friend_partner}) y nombres base históricos
+     * por los nombres actuales configurados en rpg_featured_bladers.
+     */
+    public function resolveStoryText(?string $text): string
+    {
+        $str = (string) ($text ?? '');
+        if ($str === '') {
+            return '';
+        }
+
+        $names = $this->getStoryNameMap();
+        $aliases = [
+            'friend_partner'       => ['{friend_partner}', 'Dani'],
+            'hq_judge'             => ['{hq_judge}', 'Juez Curro'],
+            'park_judge'           => ['{park_judge}', 'Comandante Vega'],
+            'frontier_spy'         => ['{frontier_spy}', 'Espía Vex', 'Centinela Vex'],
+            'sevilla_judge'        => ['{sevilla_judge}', 'El Pibe Calavera'],
+            'cordoba_scout'        => ['{cordoba_scout}', 'Maestro Califa'],
+            'granada_captain'      => ['{granada_captain}', 'Capitana Alba'],
+            'malaga_judge'         => ['{malaga_judge}', 'Capitán Levante'],
+            'aberration_commander' => ['{aberration_commander}', 'Comandante Malva'],
+            'madrid_director'      => ['{madrid_director}', 'Comisario Velázquez'],
+            'high_auditor'         => ['{high_auditor}', 'El Alto Auditor', 'Alto Auditor'],
+            'bcn_archivist'        => ['{bcn_archivist}', 'Jueza Montjuïc'],
+        ];
+
+        $placeholders = [];
+        $counter = 0;
+
+        foreach ($aliases as $role => $tokens) {
+            $actual = $names[$role] ?? null;
+            if (!$actual) continue;
+
+            foreach ($tokens as $tok) {
+                if ($tok === $actual) continue;
+                $marker = "__SBBL_ROLE_{$counter}__";
+                $counter++;
+
+                if (str_starts_with($tok, '{')) {
+                    if (str_contains($str, $tok)) {
+                        $str = str_replace($tok, $marker, $str);
+                        $placeholders[$marker] = $actual;
+                    }
+                } else {
+                    $pattern = '/\b' . preg_quote($tok, '/') . '\b/u';
+                    if (preg_match($pattern, $str)) {
+                        $str = preg_replace($pattern, $marker, $str);
+                        $placeholders[$marker] = $actual;
+                    }
+                }
+            }
+        }
+
+        return empty($placeholders) ? $str : strtr($str, $placeholders);
+    }
+
+    public function resolveStoryLines(array $lines): array
+    {
+        return array_values(array_map(fn ($line) => $this->resolveStoryText((string) $line), $lines));
     }
 
     /**
@@ -101,11 +212,15 @@ class RpgConfigService
             ['id' => 'jerez_juez',       'label' => 'Acto 1 · Jerez — Sede del Juez Curro',        'act' => 1],
             ['id' => 'jerez_estadio',    'label' => 'Acto 1 · Jerez — Estadio Real de Jerez',      'act' => 1],
             ['id' => 'jerez_frontera',   'label' => 'Acto 1 · Jerez — Frontera Norte a Sevilla',   'act' => 1],
-            ['id' => 'sevilla_alameda',  'label' => 'Acto 2 · Sevilla — Alameda de Hércules',      'act' => 2],
-            ['id' => 'sevilla_estadio',  'label' => 'Acto 2 · Sevilla — Estadio Guadalquivir',     'act' => 2],
-            ['id' => 'malaga_puerto',    'label' => 'Acto 3 · Málaga — Muelle Uno',                'act' => 3],
-            ['id' => 'malaga_estadio',   'label' => 'Acto 3 · Málaga — Arena Costa del Sol',       'act' => 3],
-            ['id' => 'madrid_nacional',  'label' => 'Acto 4 · Nacional — Gran Estadio SBBL',       'act' => 4],
+            ['id' => 'sevilla_alameda',  'label' => 'Acto 2 · Sevilla — Alameda y Terminal Norte', 'act' => 2],
+            ['id' => 'sevilla_qanat',    'label' => 'Acto 2 · Sevilla — Estadio Olímpico (Qanat)', 'act' => 2],
+            ['id' => 'sevilla_bodegon',  'label' => 'Acto 2 · Sevilla — Mercado del Guadalquivir', 'act' => 2],
+            ['id' => 'sevilla_sede',       'label' => 'Acto 2 · Sevilla — Sede de El Pibe Calavera',   'act' => 2],
+            ['id' => 'cordoba_puente',     'label' => 'Acto 3 · Córdoba — Puente Romano',              'act' => 3],
+            ['id' => 'granada_mirador',    'label' => 'Acto 3 · Granada — Mirador de San Nicolás',     'act' => 3],
+            ['id' => 'malaga_muelle',      'label' => 'Acto 3 · Málaga — Muelle Uno y Costa del Sol',  'act' => 3],
+            ['id' => 'madrid_nacional',    'label' => 'Acto 4 · Madrid — Gran Estadio Nacional SBBL',  'act' => 4],
+            ['id' => 'barcelona_pabellon', 'label' => 'Acto 4 · Barcelona — Pabellón Cero y Arena X',  'act' => 4],
         ];
     }
 
@@ -203,10 +318,10 @@ class RpgConfigService
                     'master'   => $this->getFloat('contract_mult_master', 2.25),
                 ],
                 'level_caps' => [
-                    0 => $this->getInt('level_cap_0_seals', 10),
-                    1 => $this->getInt('level_cap_1_seals', 20),
-                    2 => $this->getInt('level_cap_2_seals', 30),
-                    3 => $this->getInt('level_cap_3_seals', 40),
+                    0 => $this->getInt('level_cap_0_seals', 15),
+                    1 => $this->getInt('level_cap_1_seals', 25),
+                    2 => $this->getInt('level_cap_2_seals', 35),
+                    3 => $this->getInt('level_cap_3_seals', 50),
                     4 => $this->getInt('level_cap_4_seals', 50),
                 ],
                 'prices' => [

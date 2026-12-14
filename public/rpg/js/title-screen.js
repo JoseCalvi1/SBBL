@@ -33,147 +33,263 @@
         },
 
         // =========================================================================
-        // CANVAS PIXEL ART ANIMADO: "SBBL: LAS MURALLAS DEL REINO"
+        // CANVAS HD-2D + POKÉMON DS ANIMADO: "SBBL: LAS MURALLAS DEL REINO"
         // =========================================================================
         startTitleCanvas() {
             const canvas = document.getElementById('rpg-title-canvas');
             if (!canvas) return;
             const ctx = canvas.getContext('2d');
 
-            // Resolución interna 16-bit (320x180) escalada con image-rendering: pixelated
-            const W = 320;
-            const H = 180;
+            const W = 480;
+            const H = 270;
             canvas.width = W;
             canvas.height = H;
             ctx.imageSmoothingEnabled = false;
 
-            const stars = Array.from({ length: 42 }, (_, i) => ({
-                x: (i * 53 + 17) % W,
-                y: (i * 29 + 7) % 72,
-                phase: i * 0.7,
+            const stars = Array.from({ length: 65 }, (_, i) => ({
+                x: (i * 73 + 19) % W,
+                y: (i * 37 + 11) % 105,
+                phase: i * 0.65,
+                big: i % 7 === 0,
             }));
 
             const clouds = [
-                { x: 20, y: 28, w: 42 },
-                { x: 145, y: 20, w: 56 },
-                { x: 250, y: 36, w: 38 },
+                { x: 30, y: 38, w: 68 },
+                { x: 210, y: 26, w: 84 },
+                { x: 370, y: 48, w: 58 },
             ];
 
+            const sparks = [];
+            const shockwaves = [];
+            const trail1 = [];
+            const trail2 = [];
             let tick = 0;
+
+            const pAvatar = (global.RPG_BOOT?.profileSummary?.avatar) || this.avatarConfig;
+            const rivalAvatar = {
+                gender: 'boy',
+                skin: 'tone_3',
+                eyeColor: '#dc2626',
+                hairStyle: 'spiky',
+                hairColor: '#7c3aed',
+                outfitStyle: 'aberration',
+                outfitColor: '#4c1d95',
+                accessory: 'none',
+            };
 
             const render = () => {
                 tick++;
+                ctx.imageSmoothingEnabled = false;
 
-                // Cielo atardecer / noche 16-bit en bandas
-                const skyBands = ['#090d1c', '#101935', '#1b264f', '#2f295c', '#582f5c', '#9c3d4d'];
-                skyBands.forEach((col, i) => {
-                    ctx.fillStyle = col;
-                    ctx.fillRect(0, i * 18, W, 18);
-                });
+                // 1. Cielo HD-2D crepuscular degradado
+                const sky = ctx.createLinearGradient(0, 0, 0, 175);
+                sky.addColorStop(0, '#050814');
+                sky.addColorStop(0.45, '#0d1936');
+                sky.addColorStop(0.78, '#1e2752');
+                sky.addColorStop(1, '#4c2649');
+                ctx.fillStyle = sky;
+                ctx.fillRect(0, 0, W, 175);
 
-                // Estrellas parpadeantes
+                // Estrellas con centelleo
                 stars.forEach((s) => {
-                    const bright = Math.sin(tick * 0.05 + s.phase) > 0.2;
-                    ctx.fillStyle = bright ? '#fef08a' : '#64748b';
-                    ctx.fillRect(s.x, s.y, 1, 1);
+                    const alpha = 0.35 + 0.65 * Math.abs(Math.sin(tick * 0.03 + s.phase));
+                    ctx.fillStyle = `rgba(254, 240, 138, ${alpha.toFixed(2)})`;
+                    ctx.fillRect(s.x, s.y, s.big ? 2 : 1, s.big ? 2 : 1);
                 });
 
-                // Luna pixel art
-                ctx.fillStyle = '#fde68a';
-                ctx.fillRect(262, 16, 16, 16);
-                ctx.fillStyle = '#fef9c3';
-                ctx.fillRect(264, 18, 10, 10);
-                ctx.fillStyle = '#101935';
-                ctx.fillRect(262, 16, 2, 2);
-                ctx.fillRect(276, 16, 2, 2);
-                ctx.fillRect(262, 30, 2, 2);
-                ctx.fillRect(276, 30, 2, 2);
+                // Luna con halo atmosférico
+                const moonGlow = ctx.createRadialGradient(392, 40, 4, 392, 40, 52);
+                moonGlow.addColorStop(0, 'rgba(253, 230, 138, 0.42)');
+                moonGlow.addColorStop(1, 'rgba(253, 230, 138, 0)');
+                ctx.fillStyle = moonGlow;
+                ctx.fillRect(336, 0, 112, 96);
+                ctx.fillStyle = '#fef3c7';
+                ctx.beginPath();
+                ctx.arc(392, 40, 11, 0, Math.PI * 2);
+                ctx.fill();
 
-                // Nubes lentas
-                ctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+                // Nubes suaves
+                ctx.fillStyle = 'rgba(226, 232, 240, 0.12)';
                 clouds.forEach((c) => {
-                    c.x += 0.08;
-                    if (c.x > W + 10) c.x = -c.w - 10;
+                    c.x += 0.1;
+                    if (c.x > W + 15) c.x = -c.w - 15;
                     const cx = Math.floor(c.x);
-                    ctx.fillRect(cx, c.y, c.w, 6);
-                    ctx.fillRect(cx + 6, c.y - 4, c.w - 14, 4);
+                    ctx.fillRect(cx, c.y, c.w, 7);
+                    ctx.fillRect(cx + 10, c.y - 5, c.w - 20, 5);
                 });
 
-                // Silueta lejana (Alcázar / torres de Jerez)
-                ctx.fillStyle = '#1e1b38';
-                ctx.fillRect(0, 96, W, 24);
-                ctx.fillRect(36, 76, 24, 24);
-                ctx.fillRect(42, 68, 12, 8);
-                ctx.fillRect(228, 72, 28, 28);
-                ctx.fillRect(236, 62, 12, 10);
+                // 2. Horizonte Andaluz (Alcázar, Torres y Cúpula del Estadio)
+                ctx.fillStyle = '#131630';
+                ctx.fillRect(0, 138, W, 38);
+                ctx.fillRect(42, 108, 36, 36);
+                ctx.fillRect(52, 96, 16, 12);
+                ctx.fillRect(352, 102, 40, 42);
+                ctx.fillRect(364, 88, 16, 14);
+                // Ventanas cálidas iluminadas
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+                [56, 62, 368, 376].forEach((wx) => ctx.fillRect(wx, 116, 3, 5));
 
-                // Murallas del Reino (primer plano)
-                ctx.fillStyle = '#334155';
-                ctx.fillRect(0, 114, W, 38);
+                // Rayos diagonales de iluminación HD-2D (God rays)
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                const rayGrad = ctx.createLinearGradient(320, 0, 180, 260);
+                rayGrad.addColorStop(0, 'rgba(251, 191, 36, 0.08)');
+                rayGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+                ctx.fillStyle = rayGrad;
+                ctx.beginPath();
+                ctx.moveTo(290, 0);
+                ctx.lineTo(420, 0);
+                ctx.lineTo(250, H);
+                ctx.lineTo(130, H);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+
+                // 3. Muralla & Plaza de Albero 2.5D en primer plano
                 ctx.fillStyle = '#1e293b';
-                ctx.fillRect(0, 142, W, 38);
-
-                // Almenas de la muralla
-                for (let mx = 0; mx < W; mx += 16) {
+                ctx.fillRect(0, 166, W, 24);
+                for (let mx = 0; mx < W; mx += 20) {
+                    ctx.fillStyle = '#334155';
+                    ctx.fillRect(mx, 156, 12, 10);
                     ctx.fillStyle = '#475569';
-                    ctx.fillRect(mx, 106, 10, 8);
-                    ctx.fillStyle = '#64748b';
-                    ctx.fillRect(mx, 106, 10, 2);
+                    ctx.fillRect(mx, 156, 12, 2);
                 }
 
-                // Ladrillos pixelados
-                ctx.fillStyle = '#1e293b';
-                for (let by = 118; by < 142; by += 6) {
-                    const offset = (by % 12 === 0) ? 0 : 8;
-                    for (let bx = offset; bx < W; bx += 16) {
-                        ctx.fillRect(bx, by, 14, 1);
-                        ctx.fillRect(bx, by, 1, 6);
+                // Suelo cálido de plaza
+                const floorGrad = ctx.createLinearGradient(0, 188, 0, H);
+                floorGrad.addColorStop(0, '#1e2436');
+                floorGrad.addColorStop(1, '#090e1a');
+                ctx.fillStyle = floorGrad;
+                ctx.fillRect(0, 188, W, H - 188);
+
+                // Antorchas en muralla con brillo radial
+                [76, 156, 324, 404].forEach((tx, idx) => {
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(tx, 162, 3, 10);
+                    const flicker = (Math.floor(tick / 6 + idx) % 2 === 0);
+                    ctx.fillStyle = flicker ? '#fde047' : '#fb923c';
+                    ctx.fillRect(tx - 1, 157, 5, 5);
+                    const tg = ctx.createRadialGradient(tx + 1, 159, 1, tx + 1, 159, 22);
+                    tg.addColorStop(0, 'rgba(251, 146, 60, 0.30)');
+                    tg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+                    ctx.fillStyle = tg;
+                    ctx.fillRect(tx - 22, 137, 46, 46);
+                });
+
+                // 4. Estadio Xtreme HD-2D Central con Riel Iluminado
+                const stX = 240;
+                const stY = 224;
+                ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+                ctx.beginPath();
+                ctx.ellipse(stX, stY + 5, 86, 30, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                const bowlGrad = ctx.createRadialGradient(stX, stY, 8, stX, stY, 78);
+                bowlGrad.addColorStop(0, '#0f2942');
+                bowlGrad.addColorStop(0.72, '#091529');
+                bowlGrad.addColorStop(1, '#1e293b');
+                ctx.fillStyle = bowlGrad;
+                ctx.beginPath();
+                ctx.ellipse(stX, stY, 80, 26, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#22d3ee';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.ellipse(stX, stY, 78, 24, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(stX, stY, 54, 16, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 5. Dos Beyblades con Motion Trails neón + Choque periódico
+                const ang = tick * 0.13;
+                const rx = 38 + Math.sin(tick * 0.04) * 14;
+                const ry = 11 + Math.sin(tick * 0.04) * 4;
+                const b1x = Math.round(stX + Math.cos(ang) * rx);
+                const b1y = Math.round(stY + Math.sin(ang) * ry);
+                const b2x = Math.round(stX - Math.cos(ang) * rx);
+                const b2y = Math.round(stY - Math.sin(ang) * ry);
+
+                trail1.push({ x: b1x, y: b1y });
+                trail2.push({ x: b2x, y: b2y });
+                if (trail1.length > 10) trail1.shift();
+                if (trail2.length > 10) trail2.shift();
+
+                for (let i = 1; i < trail1.length; i++) {
+                    const a = (i / trail1.length) * 0.7;
+                    ctx.strokeStyle = `rgba(34, 211, 238, ${a.toFixed(2)})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(trail1[i - 1].x, trail1[i - 1].y);
+                    ctx.lineTo(trail1[i].x, trail1[i].y);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = `rgba(244, 63, 94, ${a.toFixed(2)})`;
+                    ctx.beginPath();
+                    ctx.moveTo(trail2[i - 1].x, trail2[i - 1].y);
+                    ctx.lineTo(trail2[i].x, trail2[i].y);
+                    ctx.stroke();
+                }
+
+                // Beys
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(b1x - 4, b1y - 3, 8, 6);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(b1x - 1, b1y - 1, 2, 2);
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(b2x - 4, b2y - 3, 8, 6);
+                ctx.fillStyle = '#fde047';
+                ctx.fillRect(b2x - 1, b2y - 1, 2, 2);
+
+                // Impacto periódico + shockwave + chispas
+                if (Math.abs(b1x - b2x) < 10 && tick % 18 === 0) {
+                    shockwaves.push({ x: stX, y: stY, r: 4, alpha: 0.9 });
+                    for (let k = 0; k < 10; k++) {
+                        const sa = (Math.PI * 2 * k) / 10 + Math.random() * 0.4;
+                        sparks.push({
+                            x: stX,
+                            y: stY,
+                            vx: Math.cos(sa) * (1.2 + Math.random() * 2.2),
+                            vy: Math.sin(sa) * 1.1 - 0.8,
+                            life: 20,
+                        });
                     }
                 }
 
-                // Antorchas animadas en las murallas
-                [48, 112, 208, 272].forEach((tx, idx) => {
-                    ctx.fillStyle = '#78350f';
-                    ctx.fillRect(tx, 112, 3, 9);
-                    const flicker = (Math.floor(tick / 6 + idx) % 2 === 0);
-                    ctx.fillStyle = '#f97316';
-                    ctx.fillRect(tx - 1, 107, 5, 5);
-                    ctx.fillStyle = flicker ? '#fde047' : '#fb923c';
-                    ctx.fillRect(tx, 105, 3, 4);
-                });
+                for (let i = shockwaves.length - 1; i >= 0; i--) {
+                    const sw = shockwaves[i];
+                    sw.r += 2.2;
+                    sw.alpha -= 0.05;
+                    if (sw.alpha <= 0) { shockwaves.splice(i, 1); continue; }
+                    ctx.strokeStyle = `rgba(253, 224, 71, ${sw.alpha.toFixed(2)})`;
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.ellipse(sw.x, sw.y, sw.r, sw.r * 0.38, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
 
-                // Estadio Beyblade X central girando en el patio de armas
-                const stX = 160;
-                const stY = 156;
-                ctx.fillStyle = '#0f172a';
-                ctx.fillRect(stX - 36, stY - 12, 72, 24);
-                ctx.fillStyle = '#06b6d4';
-                ctx.fillRect(stX - 32, stY - 9, 64, 18);
-                ctx.fillStyle = '#164e63';
-                ctx.fillRect(stX - 28, stY - 6, 56, 12);
+                for (let i = sparks.length - 1; i >= 0; i--) {
+                    const sp = sparks[i];
+                    sp.x += sp.vx;
+                    sp.y += sp.vy;
+                    sp.vy += 0.12;
+                    sp.life--;
+                    if (sp.life <= 0) { sparks.splice(i, 1); continue; }
+                    ctx.fillStyle = sp.life > 10 ? '#fde047' : '#fb923c';
+                    ctx.fillRect(Math.round(sp.x), Math.round(sp.y), 2, 2);
+                }
 
-                // Dos Beys chocando en órbita 16-bit
-                const angle = tick * 0.12;
-                const b1x = Math.floor(stX + Math.cos(angle) * 16);
-                const b1y = Math.floor(stY + Math.sin(angle) * 4);
-                const b2x = Math.floor(stX - Math.cos(angle) * 16);
-                const b2y = Math.floor(stY - Math.sin(angle) * 4);
-
-                ctx.fillStyle = '#ef4444';
-                ctx.fillRect(b1x - 3, b1y - 2, 6, 4);
-                ctx.fillStyle = '#fef08a';
-                ctx.fillRect(b1x - 1, b1y - 1, 2, 2);
-
-                ctx.fillStyle = '#38bdf8';
-                ctx.fillRect(b2x - 3, b2y - 2, 6, 4);
-                ctx.fillStyle = '#ffffff';
-                ctx.fillRect(b2x - 1, b2y - 1, 2, 2);
-
-                // Chispa Xtreme periódica
-                if (Math.abs(Math.sin(angle)) < 0.15) {
-                    ctx.fillStyle = '#fde047';
-                    ctx.fillRect(stX - 2, stY - 4, 4, 8);
-                    ctx.fillRect(stX - 5, stY - 1, 10, 2);
+                // 6. Dos entrenadores Pokémon HGSS flanqueando el estadio
+                if (this.loader && typeof this.loader.drawChibi === 'function') {
+                    const bob1 = Math.floor(tick / 28) % 2;
+                    const bob2 = Math.floor((tick + 14) / 28) % 2;
+                    this.loader.drawChibi(ctx, pAvatar, 128, 240 - bob1, 2, { dir: 'right', walkFrame: 0 });
+                    this.loader.drawChibi(ctx, rivalAvatar, 352, 240 - bob2, 2, { dir: 'left', walkFrame: 0 });
                 }
 
                 requestAnimationFrame(render);
@@ -186,16 +302,39 @@
             const c = document.getElementById('continue-avatar-canvas');
             if (!c || !this.loader) return;
             const ctx = c.getContext('2d');
+            ctx.imageSmoothingEnabled = false;
             ctx.clearRect(0, 0, c.width, c.height);
-            this.loader.drawPaperDoll(ctx, this.avatarConfig, 0, 0, 2);
+            if (typeof this.loader.drawTrainerSprite64 === 'function') {
+                this.loader.drawTrainerSprite64(ctx, this.avatarConfig, {
+                    alignment: 'ally',
+                    facingLeft: false,
+                    expression: 'happy',
+                });
+            } else if (typeof this.loader.drawChibi === 'function') {
+                this.loader.drawChibi(ctx, this.avatarConfig, c.width / 2, c.height - 6, 2, { dir: 'down', walkFrame: 0 });
+            } else {
+                this.loader.drawPaperDoll(ctx, this.avatarConfig, 0, 0, 2);
+            }
         },
 
         drawCreatorPreview() {
             const c = document.getElementById('paperdoll-preview-canvas');
             if (!c || !this.loader) return;
             const ctx = c.getContext('2d');
+            ctx.imageSmoothingEnabled = false;
             ctx.clearRect(0, 0, c.width, c.height);
-            this.loader.drawPaperDoll(ctx, this.avatarConfig, 0, 0, 6);
+            const wf = this.previewWalking ? (this.previewWalkTick || 0) : 0;
+            if (typeof this.loader.drawChibi === 'function') {
+                this.loader.drawChibi(ctx, this.avatarConfig, c.width / 2, c.height - 14, 5, {
+                    dir: this.previewDir || 'down',
+                    walkFrame: wf,
+                });
+            } else {
+                this.loader.drawPaperDoll(ctx, this.avatarConfig, 0, 0, 6, {
+                    dir: this.previewDir || 'down',
+                    walkFrame: wf,
+                });
+            }
         },
 
         // =========================================================================
@@ -255,12 +394,112 @@
                 btnNextDraft.classList.remove('hidden');
             }
 
-            // Sincronizar selects
+            // Sincronizar selects y género
+            this.avatarConfig = Object.assign({
+                gender: 'male',
+                skin: 'tone_2',
+                eye_color: '#2563eb',
+                hairStyle: 'spiky',
+                hairColor: '#1f2937',
+                outfitStyle: 'jacket',
+                outfitColor: '#ef4444',
+                accessory: 'none',
+                launcher_skin: 'standard',
+                trail_skin: 'classic',
+            }, this.avatarConfig || {});
+            this.previewDir = this.previewDir || 'down';
+            this.previewWalking = true;
+            this.previewWalkTick = 0;
+            this.previewLockedSkin = false;
+
             document.getElementById('avatar-hairStyle').value = this.avatarConfig.hairStyle;
             document.getElementById('avatar-outfitStyle').value = this.avatarConfig.outfitStyle;
             document.getElementById('avatar-accessory').value = this.avatarConfig.accessory;
+            document.getElementById('creator-locked-banner')?.classList.add('hidden');
+            this.syncGenderButtons();
+            this.switchCreatorTab('traits');
 
             this.openModal('modal-creator');
+            this.drawCreatorPreview();
+            clearInterval(this.previewTimer);
+            this.previewTimer = setInterval(() => {
+                const m = document.getElementById('modal-creator');
+                if (!m || m.classList.contains('hidden')) {
+                    clearInterval(this.previewTimer);
+                    return;
+                }
+                if (this.previewWalking) {
+                    this.previewWalkTick = (this.previewWalkTick + 1) % 4;
+                    this.drawCreatorPreview();
+                }
+            }, 220);
+        },
+
+        syncGenderButtons() {
+            const isF = this.avatarConfig.gender === 'female';
+            const bm = document.getElementById('btn-gender-male');
+            const bf = document.getElementById('btn-gender-female');
+            if (bm) bm.className = `pixel-btn ${!isF ? 'pixel-btn-cyan' : 'pixel-btn-slate'} text-xs py-1.5 w-full`;
+            if (bf) bf.className = `pixel-btn ${isF ? 'pixel-btn-rose' : 'pixel-btn-slate'} text-xs py-1.5 w-full`;
+        },
+
+        setGender(g) {
+            this.avatarConfig.gender = g === 'female' ? 'female' : 'male';
+            if (g === 'female' && this.avatarConfig.hairStyle === 'spiky') {
+                this.avatarConfig.hairStyle = 'long_wave';
+                const sel = document.getElementById('avatar-hairStyle');
+                if (sel) sel.value = 'long_wave';
+            } else if (g === 'male' && this.avatarConfig.hairStyle === 'long_wave') {
+                this.avatarConfig.hairStyle = 'spiky';
+                const sel = document.getElementById('avatar-hairStyle');
+                if (sel) sel.value = 'spiky';
+            }
+            this.syncGenderButtons();
+            this.drawCreatorPreview();
+        },
+
+        setPreviewDir(dir) {
+            this.previewDir = dir;
+            this.drawCreatorPreview();
+        },
+
+        togglePreviewWalk() {
+            this.previewWalking = !this.previewWalking;
+            if (!this.previewWalking) this.previewWalkTick = 0;
+            const b = document.getElementById('btn-preview-walk');
+            if (b) b.textContent = this.previewWalking ? '🏃 Caminar' : '🧍 Quieto';
+            this.drawCreatorPreview();
+        },
+
+        switchCreatorTab(tab) {
+            ['traits', 'outfits', 'gear'].forEach((t) => {
+                document.getElementById(`ctab-pane-${t}`)?.classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`ctab-btn-${t}`);
+                if (btn) btn.className = `pixel-btn ${t === tab ? 'pixel-btn-gold' : 'pixel-btn-slate'} text-[11px] py-1.5`;
+            });
+        },
+
+        tryCosmeticSkin(code, previewData, isOwned) {
+            if (previewData && typeof previewData === 'object') {
+                if (previewData.outfitStyle) this.avatarConfig.outfitStyle = previewData.outfitStyle;
+                if (previewData.outfitColor) this.avatarConfig.outfitColor = previewData.outfitColor;
+                if (previewData.hairStyle) this.avatarConfig.hairStyle = previewData.hairStyle;
+            }
+            this.previewLockedSkin = !isOwned;
+            document.getElementById('creator-locked-banner')?.classList.toggle('hidden', isOwned);
+            this.drawCreatorPreview();
+            if (!isOwned) {
+                this.toast('🔒 Vista previa de Skin Premium (Próximamente). Elige un atuendo desbloqueado para guardar.', true);
+            }
+        },
+
+        setVisualGear(prop, val, isOwned) {
+            if (!isOwned) {
+                this.toast('🔒 Este cosmético estará disponible próximamente.', true);
+                return;
+            }
+            this.avatarConfig[prop] = val;
+            this.toast('✔ Equipo visual seleccionado.');
             this.drawCreatorPreview();
         },
 
@@ -271,10 +510,18 @@
 
         setAvatarProp(prop, val) {
             this.avatarConfig[prop] = val;
+            if (prop === 'outfitStyle' && val !== 'aberration') {
+                this.previewLockedSkin = false;
+                document.getElementById('creator-locked-banner')?.classList.add('hidden');
+            }
             this.drawCreatorPreview();
         },
 
         async saveAvatarOnly() {
+            if (this.previewLockedSkin) {
+                this.toast('Estás probando una Skin Premium bloqueada. Elige un atuendo desbloqueado para guardar.', true);
+                return;
+            }
             const bladerName = document.getElementById('creator-blader-name').value.trim();
             if (bladerName.length < 2) {
                 this.toast('Introduce un nombre de al menos 2 caracteres.', true);
@@ -472,8 +719,11 @@
         },
 
         // =========================================================================
-        // RANKING DE EXPLORADORES
+        // RANKING DE EXPLORADORES Y ENDGAME
         // =========================================================================
+        rankingData: null,
+        rankingTab: 'explorers',
+
         async openRanking() {
             this.openModal('modal-ranking');
             const box = document.getElementById('ranking-list');
@@ -483,30 +733,87 @@
                 const res = await fetch(global.RPG_BOOT.routes.ranking, {
                     headers: { 'Accept': 'application/json' },
                 });
-                const data = await res.json();
-                const list = data.explorers || [];
-                if (!list.length) {
-                    box.innerHTML = '<div class="text-center text-slate-400 py-6">Todavía no hay exploradores registrados. ¡Sé el primero!</div>';
-                    return;
-                }
-                box.innerHTML = list.map((e) => `
-                    <div class="pixel-inset px-3 py-2 flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-3 min-w-0">
-                            <span class="font-pixel text-xs ${e.rank <= 3 ? 'text-amber-300' : 'text-slate-400'}">#${e.rank}</span>
-                            <div class="min-w-0">
-                                <div class="font-pixel text-[10px] text-white truncate">${this.esc(e.blader_name)}</div>
-                                <div class="text-sm text-slate-400 truncate">${this.esc(e.map_label)}</div>
-                            </div>
-                        </div>
-                        <div class="text-right shrink-0">
-                            <div class="font-pixel text-[9px] text-amber-300">${e.seals} SELLOS</div>
-                            <div class="text-sm text-cyan-300">NV.${e.level} · ${e.xp_total} XP</div>
-                        </div>
-                    </div>
-                `).join('');
+                this.rankingData = await res.json();
+                this.switchRankingTab(this.rankingTab || 'explorers');
             } catch (err) {
                 box.innerHTML = '<div class="text-center text-rose-400 py-6">No se pudo cargar el ranking.</div>';
             }
+        },
+
+        switchRankingTab(tab) {
+            this.rankingTab = tab || 'explorers';
+            ['explorers', 'draft', 'national'].forEach((t) => {
+                const btn = document.getElementById('btn-rk-tab-' + t);
+                if (!btn) return;
+                btn.className = `pixel-btn ${t === this.rankingTab ? 'pixel-btn-gold' : 'pixel-btn-slate'} text-[8px] sm:text-[9px] py-2`;
+            });
+
+            const sub = document.getElementById('ranking-subtitle');
+            const box = document.getElementById('ranking-list');
+            const data = this.rankingData || {};
+
+            if (this.rankingTab === 'draft') {
+                if (sub) sub.innerHTML = 'Top 50 mejores rachas en <strong>Draft Estratégico (100 pts)</strong>.';
+                const list = data.draft_ranking || [];
+                box.innerHTML = list.length ? list.map((e, i) => `
+                    <div class="pixel-inset px-3 py-2 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="font-pixel text-xs ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">#${i + 1}</span>
+                            <div class="min-w-0">
+                                <div class="font-pixel text-[10px] text-white truncate">${this.esc(e.blader_name)}</div>
+                                <div class="text-sm text-slate-400 truncate">NV.${e.level} · Racha actual: ${e.current_streak}</div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-pixel text-[9px] text-purple-300">🔥 RÉCORD x${e.best_streak}</div>
+                            <div class="text-sm text-amber-300">${e.seals} SELLOS</div>
+                        </div>
+                    </div>
+                `).join('') : '<div class="text-center text-slate-400 py-6">Aún no hay rachas registradas en Draft Nacional.</div>';
+                return;
+            }
+
+            if (this.rankingTab === 'national') {
+                if (sub) sub.innerHTML = 'Top 50 victorias en <strong>Modo Nacional Libre (vs España)</strong>.';
+                const list = data.national_ranking || [];
+                box.innerHTML = list.length ? list.map((e, i) => `
+                    <div class="pixel-inset px-3 py-2 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="font-pixel text-xs ${i < 3 ? 'text-amber-300' : 'text-slate-400'}">#${i + 1}</span>
+                            <div class="min-w-0">
+                                <div class="font-pixel text-[10px] text-white truncate">${this.esc(e.blader_name)}</div>
+                                <div class="text-sm text-slate-400 truncate">NV.${e.level} · ${e.seals} Sellos</div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-pixel text-[9px] text-cyan-300">🇪🇸 ${e.free_wins} VICTORIAS</div>
+                        </div>
+                    </div>
+                `).join('') : '<div class="text-center text-slate-400 py-6">Aún no hay victorias registradas en Nacional Libre.</div>';
+                return;
+            }
+
+            if (sub) sub.innerHTML = 'Top 50 jugadores de <strong>rpg.sbbl.es</strong> ordenados por <strong>Sellos conseguidos</strong> y <strong>Experiencia (XP)</strong> acumulada.';
+            const list = data.explorers || [];
+            if (!list.length) {
+                box.innerHTML = '<div class="text-center text-slate-400 py-6">Todavía no hay exploradores registrados. ¡Sé el primero!</div>';
+                return;
+            }
+            box.innerHTML = list.map((e) => `
+                <div class="pixel-inset px-3 py-2 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="font-pixel text-xs ${e.rank <= 3 ? 'text-amber-300' : 'text-slate-400'}">#${e.rank}</span>
+                        <div class="min-w-0">
+                            <div class="font-pixel text-[10px] text-white truncate">${this.esc(e.blader_name)}</div>
+                            <div class="text-sm text-slate-400 truncate">${this.esc(e.map_label)}</div>
+                        </div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="font-pixel text-[9px] text-amber-300">${e.seals} SELLOS</div>
+                        <div class="text-sm text-cyan-300">NV.${e.level} · ${e.xp_total} XP</div>
+                    </div>
+                </div>
+            `).join('');
         },
 
         headers() {

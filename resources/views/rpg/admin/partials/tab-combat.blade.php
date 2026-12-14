@@ -146,6 +146,10 @@
                     ['key' => 'max_exchanges_per_bout', 'label' => 'Máx. Choques/Asalto', 'desc' => 'Antes de Spin Finish', 'def' => '3', 'step' => '1', 'min' => '1', 'max' => '10', 'color' => 'text-slate-300'],
                     ['key' => 'upgrade_power_per_level', 'label' => 'Poder por Nivel Forja', 'desc' => 'Decimal (0.025 = +2.5%)', 'def' => '0.025', 'step' => '0.005', 'min' => '0', 'max' => '0.25', 'color' => 'text-cyan-300'],
                     ['key' => 'passive_bonus_pct', 'label' => 'Potencia de Pasivas', 'desc' => 'Decimal (0.12 = +12%)', 'def' => '0.12', 'step' => '0.01', 'min' => '0', 'max' => '0.5', 'color' => 'text-purple-300'],
+                    ['key' => 'clause_fortress_atk_reduction', 'label' => 'Cláusula Califa (Red.)', 'desc' => 'fortress_defense (-20% = 0.20)', 'def' => '0.20', 'step' => '0.05', 'min' => '0', 'max' => '0.6', 'color' => 'text-amber-300'],
+                    ['key' => 'clause_overdrive_burst_bonus', 'label' => 'Cláusula Eclipse (Burst)', 'desc' => 'overdrive_burst (+35% = 0.35)', 'def' => '0.35', 'step' => '0.05', 'min' => '0', 'max' => '1', 'color' => 'text-purple-400'],
+                    ['key' => 'clause_overdrive_enemy_atk_bonus', 'label' => 'Cláusula Eclipse (ATK)', 'desc' => 'Bono ATK rival (+20% = 0.20)', 'def' => '0.20', 'step' => '0.05', 'min' => '0', 'max' => '0.8', 'color' => 'text-rose-300'],
+                    ['key' => 'clause_corrupt_rail_dmg_bonus', 'label' => 'Cláusula Carguero (Dash)', 'desc' => 'corrupt_rail (+25% = 0.25)', 'def' => '0.25', 'step' => '0.05', 'min' => '0', 'max' => '1', 'color' => 'text-rose-400'],
                 ] as $mv)
                     <div class="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
                         <label class="block text-xs font-bold uppercase tracking-wider {{ $mv['color'] }} mb-0.5">{{ $mv['label'] }}</label>

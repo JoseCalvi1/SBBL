@@ -7,7 +7,18 @@
         </div>
 
         <div class="rpg-modal-body space-y-3">
-            <p class="text-sm sm:text-base text-slate-300 border-b border-slate-700/80 pb-2">
+            <div class="grid grid-cols-3 gap-1.5">
+                <button type="button" id="btn-rk-tab-explorers" onclick="RpgUI.switchRankingTab('explorers')" class="pixel-btn pixel-btn-gold text-[8px] sm:text-[9px] py-2">
+                    🏆 EXPLORADORES
+                </button>
+                <button type="button" id="btn-rk-tab-draft" onclick="RpgUI.switchRankingTab('draft')" class="pixel-btn pixel-btn-slate text-[8px] sm:text-[9px] py-2">
+                    ⚖️ RACHA DRAFT
+                </button>
+                <button type="button" id="btn-rk-tab-national" onclick="RpgUI.switchRankingTab('national')" class="pixel-btn pixel-btn-slate text-[8px] sm:text-[9px] py-2">
+                    🇪🇸 NACIONAL
+                </button>
+            </div>
+            <p id="ranking-subtitle" class="text-sm sm:text-base text-slate-300 border-b border-slate-700/80 pb-2">
                 Top 50 jugadores de <strong>rpg.sbbl.es</strong> ordenados por <strong>Sellos conseguidos</strong> y <strong>Experiencia (XP)</strong> acumulada.
             </p>
             <div id="ranking-list" class="space-y-2 text-lg">

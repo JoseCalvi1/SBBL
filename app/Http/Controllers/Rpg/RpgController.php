@@ -88,6 +88,18 @@ class RpgController extends Controller
             }
         }
 
+        $cosmeticsCatalog = \Illuminate\Support\Facades\Schema::hasTable('rpg_cosmetics')
+            ? \App\Models\Rpg\RpgCosmetic::where('is_active', true)->orderBy('category')->orderBy('id')->get()
+            : collect();
+        $ownedCosmeticCodes = $cosmeticsCatalog->where('rarity', 'Gratis')->pluck('code')->values()->all();
+        if ($user && \Illuminate\Support\Facades\Schema::hasTable('rpg_user_cosmetics')) {
+            $userOwnedIds = \App\Models\Rpg\RpgUserCosmetic::where('user_id', $user->id)->pluck('rpg_cosmetic_id')->all();
+            $ownedCosmeticCodes = array_values(array_unique(array_merge(
+                $ownedCosmeticCodes,
+                $cosmeticsCatalog->whereIn('id', $userOwnedIds)->pluck('code')->all()
+            )));
+        }
+
         $appDomain = env('APP_DOMAIN', 'sbbl.es');
         $scheme = request()->getScheme();
         $loginUrl = "{$scheme}://{$appDomain}/login";
@@ -103,7 +115,9 @@ class RpgController extends Controller
             'rpgProfile',
             'profileSummary',
             'userSettings',
-            'loginUrl'
+            'loginUrl',
+            'cosmeticsCatalog',
+            'ownedCosmeticCodes'
         ));
     }
 
@@ -115,7 +129,7 @@ class RpgController extends Controller
         }
 
         $user = Auth::user();
-        session()->forget('rpg_zone_roamers_v1');
+        session()->forget(['rpg_zone_roamers_v1', 'rpg_zone_roamers_v1_jerez', 'rpg_zone_roamers_v1_sevilla']);
         $profile = $this->ensureStarterTeam($this->ensureProfile($user));
         $profile->load(['recruits', 'inventories', 'progress']);
         $userSettings = $this->ensureUserSettings($user);
@@ -127,9 +141,13 @@ class RpgController extends Controller
         }
 
         $flags = $this->formatProgressFlags($profile);
-        $featuredBladers = RpgFeaturedBlader::active()
-            ->where('act_number', '<=', max(1, (int) $profile->current_act))
-            ->get();
+        $featuredBladers = RpgFeaturedBlader::active()->get()->map(function ($fb) {
+            $fb->title_role = $this->configService->resolveStoryText((string) $fb->title_role);
+            $fb->dialogue_intro = $this->configService->resolveStoryLines((array) ($fb->dialogue_intro ?? []));
+            $fb->dialogue_win = $this->configService->resolveStoryText((string) $fb->dialogue_win);
+            $fb->dialogue_lose = $this->configService->resolveStoryText((string) $fb->dialogue_lose);
+            return $fb;
+        });
 
         $bootState = [
             'profile'           => $profile,
@@ -190,6 +208,30 @@ class RpgController extends Controller
             'sq_marcos_unlocked',
             'sq_dani_unlocked',
             'sq_dani_done',
+            'cin_sevilla_arrival_seen',
+            'cin_sevilla_ambush_seen',
+            'cin_pibe_seen',
+            'talked_qanat_witness',
+            'clue_qanat_bey',
+            'clue_qanat_launcher',
+            'clue_qanat_mark',
+            'cin_cordoba_crossroads_seen',
+            'cin_granada_eclipse_seen',
+            'cin_dani_redemption_seen',
+            'cin_malva_rescue_seen',
+            'cin_levante_seal_seen',
+            'cin_madrid_flight_seen',
+            'cin_auditor_reveal_seen',
+            'cin_madrid_collapse_seen',
+            'cin_bcn_return_seen',
+            'cin_bcn_justice_seen',
+            'cin_ending_credits_seen',
+            'cargo_term_1',
+            'cargo_term_2',
+            'cargo_term_3',
+            'talked_levante',
+            'talked_velazquez',
+            'talked_montjuic',
         ];
 
         $user = Auth::user();
@@ -315,6 +357,7 @@ class RpgController extends Controller
             'battle_kind'      => 'sometimes|in:park,bounty,tournament,boss,pvp',
             'stadium'          => 'sometimes|in:street,xtreme,corrupt,corrupted',
             'launch_quality'   => 'required|in:miss,good,perfect',
+            'launch_accuracy'  => 'sometimes|nullable|integer|min:0|max:100',
             'is_tournament'    => 'sometimes|boolean',
             'tournament_round' => 'sometimes|integer|min:1|max:4',
         ]);
@@ -361,7 +404,8 @@ class RpgController extends Controller
                 $validated['launch_quality'],
                 $enemyEncounter['forced_modifier'] ?? null,
                 $isTournament,
-                $tournamentRound
+                $tournamentRound,
+                isset($validated['launch_accuracy']) ? (int) $validated['launch_accuracy'] : null
             );
 
             return response()->json([
@@ -382,8 +426,9 @@ class RpgController extends Controller
     public function playBattleRound(Request $request, int $id)
     {
         $validated = $request->validate([
-            'move'           => 'required|in:xtreme_dash,center_guard,counter_rebound,signature_move',
-            'launch_quality' => 'sometimes|nullable|in:miss,good,perfect',
+            'move'            => 'required|in:xtreme_dash,center_guard,counter_rebound,signature_move',
+            'launch_quality'  => 'sometimes|nullable|in:miss,good,perfect',
+            'launch_accuracy' => 'sometimes|nullable|integer|min:0|max:100',
         ]);
 
         $profile = $this->ensureProfile(Auth::user());
@@ -393,7 +438,8 @@ class RpgController extends Controller
                 $profile,
                 $id,
                 $validated['move'],
-                $validated['launch_quality'] ?? null
+                $validated['launch_quality'] ?? null,
+                isset($validated['launch_accuracy']) ? (int) $validated['launch_accuracy'] : null
             );
 
             $response = [
@@ -552,12 +598,21 @@ class RpgController extends Controller
         $actNumber = (int) $request->query('act_number', $profile->current_act ?: 1);
 
         $countByMap = [
-            'jerez_plaza'    => 2,
-            'jerez_parque'   => 4,
-            'jerez_bodegon'  => 1,
-            'jerez_juez'     => 1,
-            'jerez_estadio'  => 3,
-            'jerez_frontera' => 1,
+            'jerez_plaza'        => 2,
+            'jerez_parque'       => 4,
+            'jerez_bodegon'      => 1,
+            'jerez_juez'         => 1,
+            'jerez_estadio'      => 3,
+            'jerez_frontera'     => 1,
+            'sevilla_alameda'    => 3,
+            'sevilla_qanat'      => 4,
+            'sevilla_bodegon'    => 2,
+            'sevilla_sede'       => 2,
+            'cordoba_puente'     => 2,
+            'granada_mirador'    => 2,
+            'malaga_muelle'      => 4,
+            'madrid_nacional'    => 4,
+            'barcelona_pabellon' => 3,
         ];
         $count = $countByMap[$mapId] ?? 3;
 
@@ -703,6 +758,20 @@ class RpgController extends Controller
                 'message' => 'Necesitas el Sello Real de Jerez para cruzar la Frontera Norte hacia Sevilla.',
             ], 403);
         }
+        if ($targetAct >= 3 && (int) $profile->seals < 2) {
+            return response()->json([
+                'success' => false,
+                'blocked' => true,
+                'message' => 'Necesitas el 2º Sello (Sello de Sevilla) tras derrotar a El Pibe Calavera para cruzar hacia Andalucía Oriental.',
+            ], 403);
+        }
+        if ($targetAct >= 4 && (int) $profile->seals < 3) {
+            return response()->json([
+                'success' => false,
+                'blocked' => true,
+                'message' => 'Necesitas el 3er Sello (Andalucía Oriental) y el Transpondedor Aéreo para volar hacia Madrid.',
+            ], 403);
+        }
 
         DB::transaction(function () use ($profile, $targetMap, $targetAct, $validated) {
             $profile->map_id = $targetMap;
@@ -730,7 +799,7 @@ class RpgController extends Controller
     public function getNationalStatus()
     {
         $user = Auth::user();
-        session()->forget('rpg_zone_roamers_v1');
+        session()->forget(['rpg_zone_roamers_v1', 'rpg_zone_roamers_v1_jerez', 'rpg_zone_roamers_v1_sevilla']);
         $profile = $this->ensureStarterTeam($this->ensureProfile($user));
         $isAdmin = (bool) ($user && $user->hasRole('admin'));
 
@@ -743,7 +812,7 @@ class RpgController extends Controller
     public function generateNationalFreeEncounter()
     {
         $user = Auth::user();
-        session()->forget('rpg_zone_roamers_v1');
+        session()->forget(['rpg_zone_roamers_v1', 'rpg_zone_roamers_v1_jerez', 'rpg_zone_roamers_v1_sevilla']);
         $profile = $this->ensureStarterTeam($this->ensureProfile($user));
         $status = $this->nationalService->getStatus($profile, (bool) ($user && $user->hasRole('admin')));
 
@@ -786,10 +855,11 @@ class RpgController extends Controller
             'draft.*.bit'           => 'required|string|max:100',
             'draft.*.upgrade_level' => 'sometimes|integer|min:0|max:3',
             'launch_quality'        => 'sometimes|in:miss,good,perfect',
+            'stadium'               => 'sometimes|in:street,xtreme,corrupt,corrupted',
         ]);
 
         $user = Auth::user();
-        session()->forget('rpg_zone_roamers_v1');
+        session()->forget(['rpg_zone_roamers_v1', 'rpg_zone_roamers_v1_jerez', 'rpg_zone_roamers_v1_sevilla']);
         $profile = $this->ensureStarterTeam($this->ensureProfile($user));
         $status = $this->nationalService->getStatus($profile, (bool) ($user && $user->hasRole('admin')));
 
@@ -807,7 +877,8 @@ class RpgController extends Controller
                 $prepared['player_slots'],
                 $prepared['enemy_encounter'],
                 $validated['launch_quality'] ?? 'good',
-                $autoResolve
+                $autoResolve,
+                $validated['stadium'] ?? 'xtreme'
             );
 
             $response = [
@@ -993,17 +1064,23 @@ class RpgController extends Controller
         $profile = $this->ensureProfile(Auth::user());
         $baseScrap = $this->configService->getInt('upgrade_scrap_base_cost', 10);
         $baseCoins = $this->configService->getInt('upgrade_coins_base_cost', 75);
-        $maxUpgradeLvl = max(1, min(10, $this->configService->getInt('workshop_max_upgrade_level', 5)));
 
-        return DB::transaction(function () use ($profile, $validated, $baseScrap, $baseCoins, $maxUpgradeLvl) {
+        return DB::transaction(function () use ($profile, $validated, $baseScrap, $baseCoins) {
             $locked = RpgProfile::where('id', $profile->id)->lockForUpdate()->firstOrFail();
+            $maxUpgradeLvl = $this->getWorkshopMaxUpgradeForSeals((int) $locked->seals);
             $item = RpgInventory::where('rpg_profile_id', $locked->id)
                 ->where('id', (int) $validated['inventory_id'])
                 ->lockForUpdate()
                 ->firstOrFail();
 
             if ($item->upgrade_level >= $maxUpgradeLvl) {
-                return response()->json(['success' => false, 'message' => "Esta pieza ya alcanzó el nivel máximo (+{$maxUpgradeLvl})."], 422);
+                $hint = ((int) $locked->seals) < 3
+                    ? ' Consigue el siguiente Sello Regional para desbloquear mejoras superiores.'
+                    : '';
+                return response()->json([
+                    'success' => false,
+                    'message' => "Tope de forja de tu Acto actual (+{$maxUpgradeLvl}) alcanzado.{$hint}",
+                ], 422);
             }
 
             $nextLevel = $item->upgrade_level + 1;
@@ -1343,6 +1420,20 @@ class RpgController extends Controller
                 'xp_total'       => 0,
             ]
         );
+    }
+
+    public function getWorkshopMaxUpgradeForSeals(int $seals): int
+    {
+        if ($seals <= 0) {
+            return 3;
+        }
+        if ($seals === 1) {
+            return 6;
+        }
+        if ($seals === 2) {
+            return 9;
+        }
+        return 15;
     }
 
     protected function ensureUserSettings($user): RpgUserSetting

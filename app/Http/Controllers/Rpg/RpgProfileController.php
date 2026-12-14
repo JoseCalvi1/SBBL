@@ -58,13 +58,17 @@ class RpgProfileController extends Controller
     {
         $validated = $request->validate([
             'blader_name'               => 'sometimes|string|min:2|max:60',
-            'avatar_config'             => 'required|array',
-            'avatar_config.skin'        => 'required|in:tone_1,tone_2,tone_3,tone_4,tone_5',
-            'avatar_config.hairStyle'   => 'required|in:spiky,bob,ponytail,cap,short',
-            'avatar_config.hairColor'   => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'avatar_config.outfitStyle' => 'required|in:street,jacket,hoodie,pro',
-            'avatar_config.outfitColor' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'avatar_config.accessory'   => 'required|in:none,visor,scarf,headband',
+            'avatar_config'               => 'required|array',
+            'avatar_config.gender'        => 'sometimes|in:male,female',
+            'avatar_config.skin'          => 'required|in:tone_1,tone_2,tone_3,tone_4,tone_5,tone_6',
+            'avatar_config.eye_color'     => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.hairStyle'     => 'required|in:spiky,bob,ponytail,cap,short,long_wave,twintails,undercut',
+            'avatar_config.hairColor'     => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.outfitStyle'   => 'required|in:street,jacket,hoodie,pro,aberration',
+            'avatar_config.outfitColor'   => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.accessory'     => 'required|in:none,visor,scarf,headband',
+            'avatar_config.launcher_skin' => 'sometimes|string|max:40',
+            'avatar_config.trail_skin'    => 'sometimes|string|max:40',
         ]);
 
         $profile = RpgProfile::where('user_id', Auth::id())->first();
@@ -224,13 +228,17 @@ class RpgProfileController extends Controller
     {
         $validated = $request->validate([
             'blader_name'               => 'required|string|min:2|max:60',
-            'avatar_config'             => 'required|array',
-            'avatar_config.skin'        => 'required|in:tone_1,tone_2,tone_3,tone_4,tone_5',
-            'avatar_config.hairStyle'   => 'required|in:spiky,bob,ponytail,cap,short',
-            'avatar_config.hairColor'   => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'avatar_config.outfitStyle' => 'required|in:street,jacket,hoodie,pro',
-            'avatar_config.outfitColor' => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
-            'avatar_config.accessory'   => 'required|in:none,visor,scarf,headband',
+            'avatar_config'               => 'required|array',
+            'avatar_config.gender'        => 'sometimes|in:male,female',
+            'avatar_config.skin'          => 'required|in:tone_1,tone_2,tone_3,tone_4,tone_5,tone_6',
+            'avatar_config.eye_color'     => ['sometimes', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.hairStyle'     => 'required|in:spiky,bob,ponytail,cap,short,long_wave,twintails,undercut',
+            'avatar_config.hairColor'     => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.outfitStyle'   => 'required|in:street,jacket,hoodie,pro,aberration',
+            'avatar_config.outfitColor'   => ['required', 'regex:/^#[0-9a-fA-F]{6}$/'],
+            'avatar_config.accessory'     => 'required|in:none,visor,scarf,headband',
+            'avatar_config.launcher_skin' => 'sometimes|string|max:40',
+            'avatar_config.trail_skin'    => 'sometimes|string|max:40',
             'draft'                     => 'required|array|size:3',
             'draft.*.real_user_id'      => 'nullable|integer|exists:users,id',
             'draft.*.custom_name'       => 'required|string|max:80',
@@ -379,7 +387,70 @@ class RpgProfileController extends Controller
                 ];
             });
 
-        return response()->json(['explorers' => $explorers]);
+        $draftBestRows = RpgProgress::where('flag_key', 'national_draft_best_streak')
+            ->whereRaw('CAST(flag_value AS UNSIGNED) > 0')
+            ->orderByRaw('CAST(flag_value AS UNSIGNED) DESC')
+            ->limit(50)
+            ->get();
+
+        $draftCurrentMap = RpgProgress::where('flag_key', 'national_draft_streak')
+            ->whereIn('rpg_profile_id', $draftBestRows->pluck('rpg_profile_id')->all())
+            ->pluck('flag_value', 'rpg_profile_id');
+
+        $nationalWinRows = RpgProgress::where('flag_key', 'national_free_wins')
+            ->whereRaw('CAST(flag_value AS UNSIGNED) > 0')
+            ->orderByRaw('CAST(flag_value AS UNSIGNED) DESC')
+            ->limit(50)
+            ->get();
+
+        $profileIds = $draftBestRows->pluck('rpg_profile_id')
+            ->merge($nationalWinRows->pluck('rpg_profile_id'))
+            ->unique()
+            ->values()
+            ->all();
+
+        $profilesMap = !empty($profileIds)
+            ? RpgProfile::whereIn('id', $profileIds)->get()->keyBy('id')
+            : collect();
+
+        $calcLvl = function (RpgProfile $p) use ($xpPerLevel): int {
+            $seals = min(4, max(0, (int) $p->seals));
+            $cap = $this->configService->getInt("level_cap_{$seals}_seals", min(50, 15 + ($seals * 10)));
+            return min($cap, max(1, (int) floor($p->xp_total / $xpPerLevel) + 1));
+        };
+
+        $draftRanking = $draftBestRows->values()->map(function ($row, int $idx) use ($profilesMap, $draftCurrentMap, $calcLvl) {
+            $p = $profilesMap->get($row->rpg_profile_id);
+            if (!$p) return null;
+            return [
+                'rank'           => $idx + 1,
+                'blader_name'    => $p->blader_name,
+                'level'          => $calcLvl($p),
+                'seals'          => (int) $p->seals,
+                'best_streak'    => (int) $row->flag_value,
+                'current_streak' => (int) ($draftCurrentMap[$p->id] ?? 0),
+                'map_label'      => 'Draft 100 pts',
+            ];
+        })->filter()->values();
+
+        $nationalRanking = $nationalWinRows->values()->map(function ($row, int $idx) use ($profilesMap, $calcLvl) {
+            $p = $profilesMap->get($row->rpg_profile_id);
+            if (!$p) return null;
+            return [
+                'rank'        => $idx + 1,
+                'blader_name' => $p->blader_name,
+                'level'       => $calcLvl($p),
+                'seals'       => (int) $p->seals,
+                'free_wins'   => (int) $row->flag_value,
+                'map_label'   => 'Circuito España',
+            ];
+        })->filter()->values();
+
+        return response()->json([
+            'explorers'        => $explorers,
+            'draft_ranking'    => $draftRanking,
+            'national_ranking' => $nationalRanking,
+        ]);
     }
 
     protected function formatDraftCandidate(
