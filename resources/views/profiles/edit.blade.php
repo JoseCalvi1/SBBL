@@ -217,7 +217,8 @@
 @php
     $isAdmin = Auth::user()->hasRole('admin');
     $openSecurityTab = $errors->emailUpdate->any() || $errors->passwordUpdate->any() || session('account_status') || session('account_warning');
-    $activeEditTab = $openSecurityTab ? 'security' : 'identity';
+    $openVisualTab = !$openSecurityTab && $errors->hasAny(['profile_theme', 'imagen', 'default_img', 'marco', 'fondo']) && !$errors->hasAny(['nombre', 'subtitulo', 'region_id', 'province_id', 'free_agent']);
+    $activeEditTab = $openSecurityTab ? 'security' : ($openVisualTab ? 'visual' : 'identity');
     $ownerTierSlug = $tierRank === 3 ? 'oro' : ($tierRank === 2 ? 'plata' : ($tierRank === 1 ? 'bronce' : null));
     $auraMetaPreview = app(\App\Services\Subscription\SubscriptionService::class)->getAuraMeta($ownerTierSlug);
 @endphp
@@ -261,6 +262,18 @@
     <div class="row g-4">
         {{-- COLUMNA PRINCIPAL DE FORMULARIOS --}}
         <div class="col-lg-8">
+
+            {{-- RESUMEN GLOBAL DE ERRORES DE VALIDACIÓN --}}
+            @if ($errors->any())
+                <div class="alert alert-danger rounded-0 border-2 mb-4" style="border-color: #ef4444; background: rgba(127, 29, 29, 0.9); color: #fff;">
+                    <div class="fw-bold mb-1"><i class="fas fa-exclamation-triangle me-2 text-warning"></i>No se pudo guardar el perfil. Revisa los siguientes errores:</div>
+                    <ul class="mb-0 ps-3 small">
+                        @foreach ($errors->all() as $err)
+                            <li>{{ $err }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             {{-- FORMULARIO PRINCIPAL DE PERFIL (cubre tabs Identidad + Visual) --}}
             <form id="profileEditForm" action="{{ route('profiles.update', ['profile' => $profile->id]) }}" method="POST" enctype="multipart/form-data">
@@ -547,9 +560,10 @@
                         <div id="marcoOptions" class="optionsContainer">
                             <div class="row g-2">
                                 @foreach ($marcoOptions as $key => $marco)
+                                    @php($selectedMarco = old('marco', $profile->marco))
                                     <div class="col-4 col-sm-3 col-md-2">
                                         <label class="visual-tile">
-                                            <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if ($profile->marco == $key) checked @endif/>
+                                            <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if ($selectedMarco == $key || $selectedMarco == 'upload-profiles/'.$key) checked @endif/>
                                             <img src="{{ asset($marco) }}" class="img-fluid w-100" loading="lazy" />
                                         </label>
                                     </div>
@@ -563,7 +577,7 @@
                                         @foreach ($marcoBronce as $key => $marco)
                                             <div class="col-4 col-sm-3 col-md-2">
                                                 <label class="visual-tile">
-                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if ($profile->marco == $key) checked @endif/>
+                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if (old('marco', $profile->marco) == $key || old('marco', $profile->marco) == 'upload-profiles/'.$key) checked @endif/>
                                                     <img src="{{ asset($marco) }}" class="img-fluid w-100" loading="lazy" />
                                                 </label>
                                             </div>
@@ -579,7 +593,7 @@
                                         @foreach ($marcoPlata as $key => $marco)
                                             <div class="col-4 col-sm-3 col-md-2">
                                                 <label class="visual-tile">
-                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if ($profile->marco == $key) checked @endif/>
+                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if (old('marco', $profile->marco) == $key || old('marco', $profile->marco) == 'upload-profiles/'.$key) checked @endif/>
                                                     <img src="{{ asset($marco) }}" class="img-fluid w-100" loading="lazy" />
                                                 </label>
                                             </div>
@@ -595,7 +609,7 @@
                                         @foreach ($marcoOro as $key => $marco)
                                             <div class="col-4 col-sm-3 col-md-2">
                                                 <label class="visual-tile">
-                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if ($profile->marco == $key) checked @endif/>
+                                                    <input type="radio" name="marco" value="{{ $key }}" data-frame-src="{{ asset($marco) }}" @if (old('marco', $profile->marco) == $key || old('marco', $profile->marco) == 'upload-profiles/'.$key) checked @endif/>
                                                     <img src="{{ asset($marco) }}" class="img-fluid w-100" loading="lazy" />
                                                 </label>
                                             </div>

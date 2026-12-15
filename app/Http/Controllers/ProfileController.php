@@ -702,7 +702,7 @@ class ProfileController extends Controller
             'free_agent'    => 'nullable|boolean',
             'fondo'         => 'nullable|string|max:255',
             'profile_theme' => 'nullable|string|max:40',
-            'marco'         => 'required|string|max:255',
+            'marco'         => 'nullable|string|max:255',
             'subtitulo'     => 'nullable|string|max:40',
             'imagen'        => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'default_img'   => 'nullable|string|max:255',
@@ -743,8 +743,10 @@ class ProfileController extends Controller
             $data['subtitulo'] = $rawSubtitulo !== '' ? mb_substr($rawSubtitulo, 0, 40) : null;
         }
 
-        // Validación en servidor de marcos (bloquear marcos de nivel superior si no corresponde)
-        if (!$isAdmin) {
+        // Validación en servidor de marcos (fallback si no se envió y bloqueo de marcos de nivel superior si no corresponde)
+        if (empty($data['marco'])) {
+            $data['marco'] = $profile->marco ?: 'Marcos/BaseBlue.png';
+        } elseif (!$isAdmin) {
             $marcoUpper = strtoupper((string) $data['marco']);
             if (str_contains($marcoUpper, 'MARCOS/ORO/') && $tierRank < 3 && $data['marco'] !== $profile->marco) {
                 $data['marco'] = $profile->marco ?: 'Marcos/BaseBlue.png';
