@@ -78,6 +78,18 @@
 
 @section('content')
 <div id="app" class="container py-5">
+    @if (session('success'))
+        <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close" onclick="this.closest('.alert').remove()"></button>
+        </div>
+    @endif
+    @if (session('error'))
+        <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" aria-label="Close" onclick="this.closest('.alert').remove()"></button>
+        </div>
+    @endif
     <div class="row">
         <!-- Blade Section -->
         <div class="col-md-6">
@@ -98,7 +110,7 @@
                             @else
                                 <a href="{{ route('blades.edit', $blade->id) }}" class="btn btn-warning btn-sm">Editar</a>
                             @endif
-                            <button class="btn btn-danger btn-sm delete-btn" data-toggle="modal" data-target="#deleteConfirmationModal" data-id="{{ $blade->id }}" data-type="blades" data-name="{{ $blade->nombre_takara }}">Eliminar</button>
+                            <button class="btn btn-danger btn-sm delete-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmationModal" data-id="{{ $blade->id }}" data-type="blades" data-name="{{ $blade->nombre_takara }}">Eliminar</button>
                         </div>
                     </div>
                 @endforeach
@@ -125,7 +137,7 @@
                             @else
                                 <a href="{{ route('ratchets.edit', $ratchet->id) }}" class="btn btn-warning btn-sm">Editar</a>
                             @endif
-                            <button class="btn btn-danger btn-sm delete-btn" data-toggle="modal" data-target="#deleteConfirmationModal" data-id="{{ $ratchet->id }}" data-type="ratchets" data-name="{{ $ratchet->nombre }}">Eliminar</button>
+                            <button class="btn btn-danger btn-sm delete-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmationModal" data-id="{{ $ratchet->id }}" data-type="ratchets" data-name="{{ $ratchet->nombre }}">Eliminar</button>
                         </div>
                     </div>
                 @endforeach
@@ -151,7 +163,7 @@
                             @else
                                 <a href="{{ route('bits.edit', $bit->id) }}" class="btn btn-warning btn-sm">Editar</a>
                             @endif
-                            <button class="btn btn-danger btn-sm delete-btn" data-toggle="modal" data-target="#deleteConfirmationModal" data-id="{{ $bit->id }}" data-type="bits" data-name="{{ $bit->nombre }}">Eliminar</button>
+                            <button class="btn btn-danger btn-sm delete-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmationModal" data-id="{{ $bit->id }}" data-type="bits" data-name="{{ $bit->nombre }}">Eliminar</button>
                         </div>
                     </div>
                 @endforeach
@@ -177,7 +189,7 @@
                             @else
                                 <a href="{{ route('assistBlade.edit', $assistBlade->id) }}" class="btn btn-warning btn-sm">Editar</a>
                             @endif
-                            <button class="btn btn-danger btn-sm delete-btn" data-toggle="modal" data-target="#deleteConfirmationModal" data-id="{{ $assistBlade->id }}" data-type="assistBlade" data-name="{{ $assistBlade->nombre }}">Eliminar</button>
+                            <button class="btn btn-danger btn-sm delete-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmationModal" data-id="{{ $assistBlade->id }}" data-type="assistblades" data-name="{{ $assistBlade->nombre }}">Eliminar</button>
                         </div>
                     </div>
                 @endforeach
@@ -203,7 +215,7 @@
                             @else
                                 <a href="{{ route('overBlade.edit', $overBlade->id) }}" class="btn btn-warning btn-sm">Editar</a>
                             @endif
-                            <button class="btn btn-danger btn-sm delete-btn" data-toggle="modal" data-target="#deleteConfirmationModal" data-id="{{ $overBlade->id }}" data-type="overBlade" data-name="{{ $overBlade->nombre }}">Eliminar</button>
+                            <button class="btn btn-danger btn-sm delete-btn" data-bs-toggle="modal" data-bs-target="#deleteConfirmationModal" data-id="{{ $overBlade->id }}" data-type="overblades" data-name="{{ $overBlade->nombre }}">Eliminar</button>
                         </div>
                     </div>
                 @endforeach
@@ -213,14 +225,12 @@
 </div>
 
 <!-- Modal de confirmación de eliminación -->
-<div class="modal fade" id="deleteConfirmationModal" tabindex="-1" role="dialog" aria-labelledby="deleteConfirmationModalLabel" aria-hidden="true">
-    <div class="modal-dialog" role="document">
+<div class="modal fade" id="deleteConfirmationModal" tabindex="-1" aria-labelledby="deleteConfirmationModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
         <div class="modal-content" style="background-color: #333;">
             <div class="modal-header">
                 <h5 class="modal-title" id="deleteConfirmationModalLabel">Confirmar eliminación</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 ¿Estás seguro de que deseas eliminar <strong id="partName"></strong>?
@@ -230,7 +240,7 @@
                     @csrf
                     @method('DELETE')
                     <input type="hidden" name="type" id="partType">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" class="btn btn-danger">Eliminar</button>
                 </form>
             </div>
@@ -254,7 +264,7 @@
             $('#partName').text(name);
 
             // Establecer el action del formulario de eliminación con la URL correcta
-            $('#deleteForm').attr('action', '/' + type.toLowerCase() + '/' + id);
+            $('#deleteForm').attr('action', '/partes/' + type.toLowerCase() + '/' + id);
             // Establecer el tipo en el campo oculto
             $('#partType').val(type);
         });

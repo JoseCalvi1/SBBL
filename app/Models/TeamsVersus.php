@@ -11,6 +11,16 @@ class TeamsVersus extends Model
 
     protected $table = 'teams_versus';
 
+    protected $fillable = [
+        'team_id_1',
+        'team_id_2',
+        'result_1',
+        'result_2',
+        'matchup',
+        'url',
+        'status',
+    ];
+
     public function versus_1()
     {
         return $this->belongsTo(Team::class, 'team_id_1');

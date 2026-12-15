@@ -235,11 +235,13 @@
     <div class="row g-4">
         @forelse ($versus as $duelo)
             @php
-                $bgImage = $duelo->result_1 > $duelo->result_2 ? $duelo->versus_1->image : $duelo->versus_2->image;
+                $bgImage = $duelo->result_1 > $duelo->result_2
+                    ? optional($duelo->versus_1)->image
+                    : optional($duelo->versus_2)->image;
                 $bgUrl = $bgImage ? "data:image/png;base64,{$bgImage}" : asset('images/FONDO_BX.webp');
 
-                $logo1 = $duelo->versus_1->logo ? "data:image/png;base64,{$duelo->versus_1->logo}" : asset('images/logo_new.png');
-                $logo2 = $duelo->versus_2->logo ? "data:image/png;base64,{$duelo->versus_2->logo}" : asset('images/logo_new.png');
+                $logo1 = optional($duelo->versus_1)->logo ? "data:image/png;base64,{$duelo->versus_1->logo}" : asset('images/logo_new.png');
+                $logo2 = optional($duelo->versus_2)->logo ? "data:image/png;base64,{$duelo->versus_2->logo}" : asset('images/logo_new.png');
 
                 $win1 = $duelo->result_1 > $duelo->result_2 ? 'is-winner' : '';
                 $win2 = $duelo->result_2 > $duelo->result_1 ? 'is-winner' : '';
@@ -257,7 +259,7 @@
                         {{-- Equipo 1 --}}
                         <div class="duel-player {{ $win1 }}">
                             <img src="{{ $logo1 }}" alt="Logo 1" class="player-logo">
-                            <span class="player-name text-truncate text-start">{{ $duelo->versus_1->name }}</span>
+                            <span class="player-name text-truncate text-start">{{ $duelo->versus_1->name ?? 'Desconocido' }}</span>
                             <span class="player-score">{{ $duelo->result_1 }}</span>
                         </div>
 
@@ -266,7 +268,7 @@
                         {{-- Equipo 2 --}}
                         <div class="duel-player {{ $win2 }}">
                             <span class="player-score">{{ $duelo->result_2 }}</span>
-                            <span class="player-name text-truncate text-end">{{ $duelo->versus_2->name }}</span>
+                            <span class="player-name text-truncate text-end">{{ $duelo->versus_2->name ?? 'Desconocido' }}</span>
                             <img src="{{ $logo2 }}" alt="Logo 2" class="player-logo">
                         </div>
                     </div>

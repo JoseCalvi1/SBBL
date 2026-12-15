@@ -57,6 +57,9 @@
     @if (session('success'))
         <div class="alert alert-shonen alert-shonen-success mb-4 text-center"><div><i class="fas fa-check-circle me-2"></i>{{ session('success') }}</div></div>
     @endif
+    @if (session('error'))
+        <div class="alert alert-shonen alert-shonen-danger mb-4 text-center"><div><i class="fas fa-exclamation-triangle me-2"></i>{{ session('error') }}</div></div>
+    @endif
 
     <div class="command-panel p-4 mb-5" style="background: rgba(0,0,0,0.5); border: 2px solid var(--shonen-cyan);">
 

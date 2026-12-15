@@ -285,32 +285,38 @@ Route::get('/copa-3-to-1', [InicioController::class, 'copa3to1'])->name('inicio.
     Route::post('/beyblades', [BeybladeDatabaseController::class, 'storeBey'])->name('beyblades.store');
     Route::get('/beyblades/{id}/edit', [BeybladeDatabaseController::class, 'editBey'])->name('beyblades.edit');
     Route::put('/beyblades/{id}', [BeybladeDatabaseController::class, 'updateBey'])->name('beyblades.update');
+    Route::delete('/beyblades/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'beyblades')->name('beyblades.destroy');
     Route::get('/beyblade-database/beyblades/{id}', [BeybladeDatabaseController::class, 'showBey'])->name('database.showBey');
 
     // Blades, Ratchets, Bits, OverBlades y AssistBlades
     Route::post('/blades', [BeybladeDatabaseController::class, 'store'])->name('blades.store');
     Route::get('/blades/{id}/edit', [BeybladeDatabaseController::class, 'editBlade'])->name('blades.edit');
     Route::put('/blades/{id}', [BeybladeDatabaseController::class, 'update'])->name('blades.update');
+    Route::delete('/blades/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'blades')->name('blades.destroy');
     Route::get('/beyblade-database/blades/{id}', [BeybladeDatabaseController::class, 'showBlade'])->name('database.showBlade');
 
     Route::post('/ratchets', [BeybladeDatabaseController::class, 'store'])->name('ratchets.store');
     Route::get('/ratchets/{id}/edit', [BeybladeDatabaseController::class, 'editRatchet'])->name('ratchets.edit');
     Route::put('/ratchets/{id}', [BeybladeDatabaseController::class, 'updateRatchet'])->name('ratchets.update');
+    Route::delete('/ratchets/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'ratchets')->name('ratchets.destroy');
     Route::get('/beyblade-database/ratchets/{id}', [BeybladeDatabaseController::class, 'showRatchet'])->name('database.showRatchet');
 
     Route::post('/bits', [BeybladeDatabaseController::class, 'store'])->name('bits.store');
     Route::get('/bits/{id}/edit', [BeybladeDatabaseController::class, 'editBit'])->name('bits.edit');
     Route::put('/bits/{id}', [BeybladeDatabaseController::class, 'updateBit'])->name('bits.update');
+    Route::delete('/bits/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'bits')->name('bits.destroy');
     Route::get('/beyblade-database/bits/{id}', [BeybladeDatabaseController::class, 'showBit'])->name('database.showBit');
 
     Route::post('/overBlades', [BeybladeDatabaseController::class, 'store'])->name('overBlade.store');
     Route::get('/overBlades/{id}/edit', [BeybladeDatabaseController::class, 'editoverBlade'])->name('overBlade.edit');
     Route::put('/overBlades/{id}', [BeybladeDatabaseController::class, 'updateoverBlade'])->name('overBlade.update');
+    Route::delete('/overBlades/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'overblades')->name('overBlade.destroy');
     Route::get('/beyblade-database/overBlades/{id}', [BeybladeDatabaseController::class, 'showoverBlade'])->name('overBlade.showBit');
 
     Route::post('/assistBlades', [BeybladeDatabaseController::class, 'store'])->name('assistBlade.store');
     Route::get('/assistBlades/{id}/edit', [BeybladeDatabaseController::class, 'editAssistBlade'])->name('assistBlade.edit');
     Route::put('/assistBlades/{id}', [BeybladeDatabaseController::class, 'updateAssistBlade'])->name('assistBlade.update');
+    Route::delete('/assistBlades/{id}', [BeybladeDatabaseController::class, 'destroy'])->defaults('type', 'assistblades')->name('assistBlade.destroy');
     Route::get('/beyblade-database/assistBlades/{id}', [BeybladeDatabaseController::class, 'showAssistBlade'])->name('assistBlade.showBit');
 
     /*

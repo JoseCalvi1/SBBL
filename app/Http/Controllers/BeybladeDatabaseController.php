@@ -150,35 +150,49 @@ class BeybladeDatabaseController extends Controller
      * @param  int  $id
      * @return \Illuminate\Http\Response
      */
-    public function destroy(Request $request, $id)
+    public function destroy(Request $request, $first = null, $second = null)
     {
-        $type = $request->type;
-        $part = null;
+        $id = $request->route('id') ?? $second ?? $first;
+        $rawType = $request->route('type') ?? $request->input('type') ?? '';
+        $normalizedType = strtolower(trim((string) $rawType));
 
-        switch ($type) {
-            case 'blades':
-                $part = Blade::findOrFail($id);
-                break;
-            case 'ratchets':
-                $part = Ratchet::findOrFail($id);
-                break;
-            case 'bits':
-                $part = Bit::findOrFail($id);
-                break;
-            case 'overblades':
-                $part = OverBlade::findOrFail($id);
-                break;
-            case 'assistblades':
-                $part = AssistBlade::findOrFail($id);
-                break;
+        try {
+            switch ($normalizedType) {
+                case 'blade':
+                case 'blades':
+                    Blade::findOrFail($id)->delete();
+                    return redirect()->back()->with('success', 'Parte eliminada con éxito!');
+                case 'ratchet':
+                case 'ratchets':
+                    Ratchet::findOrFail($id)->delete();
+                    return redirect()->back()->with('success', 'Parte eliminada con éxito!');
+                case 'bit':
+                case 'bits':
+                    Bit::findOrFail($id)->delete();
+                    return redirect()->back()->with('success', 'Parte eliminada con éxito!');
+                case 'overblade':
+                case 'overblades':
+                    OverBlade::findOrFail($id)->delete();
+                    return redirect()->back()->with('success', 'Parte eliminada con éxito!');
+                case 'assistblade':
+                case 'assistblades':
+                    AssistBlade::findOrFail($id)->delete();
+                    return redirect()->back()->with('success', 'Parte eliminada con éxito!');
+                case 'beyblade':
+                case 'beyblades':
+                    $deleted = DB::table('beyblades')->where('id', $id)->delete();
+                    if ($deleted) {
+                        return redirect()->back()->with('success', 'Beyblade eliminado con éxito!');
+                    }
+                    return redirect()->back()->with('error', 'No se encontró el Beyblade a eliminar.');
+                default:
+                    return redirect()->back()->with('error', 'Tipo de pieza no válido: ' . $rawType);
+            }
+        } catch (\Illuminate\Database\QueryException $e) {
+            return redirect()->back()->with('error', 'No se puede eliminar esta pieza porque está siendo utilizada en otros registros.');
+        } catch (\Exception $e) {
+            return redirect()->back()->with('error', 'Error al eliminar la pieza: ' . $e->getMessage());
         }
-
-        if ($part) {
-            $part->delete();
-            return redirect()->back()->with('success', 'Parte eliminada con éxito!');
-        }
-
-        return response()->json(['error' => 'Error al eliminar la parte.'], 500);
     }
 
     public function showBlade($id)
@@ -351,7 +365,7 @@ class BeybladeDatabaseController extends Controller
         $bit->analisis = $request->input('analisis', '');
         $bit->marca_takara = $request->has('marca_takara');
         $bit->marca_hasbro = $request->has('marca_hasbro');
-        $bit->marca_hasbro = $request->has('recolor');
+        $bit->recolor = $request->has('recolor');
         $bit->wave_hasbro = $request->input('wave_hasbro', '');
         $bit->fecha_takara = $request->input('fecha_takara', null);
 

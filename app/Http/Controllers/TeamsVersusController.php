@@ -14,12 +14,24 @@ use Illuminate\Support\Facades\Auth;
 class TeamsVersusController extends Controller
 {
     /**
+     * Verifica que el usuario autenticado tenga rol de admin o juez.
+     */
+    private function authorizeStaff(): void
+    {
+        if (!Auth::check() || !Auth::user()->hasAnyRole(['admin', 'juez', 'arbitro'])) {
+            abort(403, 'No tienes permisos para gestionar duelos de equipos.');
+        }
+    }
+
+    /**
      * Display a listing of the resource.
      *
      * @return \Illuminate\Http\Response
      */
     public function index()
     {
+        $this->authorizeStaff();
+
         // 1. Usamos 'with' para traer los equipos de golpe (Evita N+1)
         // 2. Paginamos de 15 en 15 o 20 en 20 para no saturar la vista.
         $versus = TeamsVersus::with(['versus_1', 'versus_2'])
@@ -65,6 +77,10 @@ class TeamsVersusController extends Controller
      */
     public function create()
     {
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
         // Seleccionamos solo ID y Nombre para dejar las imágenes fuera de la RAM
         $teams = Team::select('id', 'name')->orderBy('name')->get();
 
@@ -79,8 +95,21 @@ class TeamsVersusController extends Controller
      */
     public function store(Request $request)
     {
-        $team_id_1 = $request->input('team_id_1');
-        $team_id_2 = $request->input('team_id_2');
+        if (!Auth::check()) {
+            return redirect()->route('login');
+        }
+
+        $data = $request->validate([
+            'team_id_1' => 'required|exists:teams,id',
+            'team_id_2' => 'required|exists:teams,id|different:team_id_1',
+            'result_1'  => 'required|integer|min:0',
+            'result_2'  => 'required|integer|min:0',
+            'url'       => Auth::user()->hasAnyRole(['juez', 'admin', 'arbitro']) ? 'nullable|url' : 'required|url',
+            'modalidad' => 'required|string|max:50',
+        ]);
+
+        $team_id_1 = $data['team_id_1'];
+        $team_id_2 = $data['team_id_2'];
 
         $primer_dia_mes_actual = Carbon::now()->startOfMonth();
         $ultimo_dia_mes_actual = Carbon::now()->endOfMonth();
@@ -95,7 +124,7 @@ class TeamsVersusController extends Controller
         })->whereBetween('created_at', [$primer_dia_mes_actual, $ultimo_dia_mes_actual])->count();
 
         if ($partidas_equipo_1 >= 5 || $partidas_equipo_2 >= 5) {
-            return redirect()->back()->with('error', 'El máximo de duelos de equipos por mes es 5. Uno de estos equipos ya ha alcanzado el límite.');
+            return redirect()->back()->withInput()->with('error', 'El máximo de duelos de equipos por mes es 5. Uno de estos equipos ya ha alcanzado el límite.');
         }
 
         $se_enfrentaron = TeamsVersus::where(function($query) use ($team_id_1, $team_id_2) {
@@ -109,21 +138,12 @@ class TeamsVersusController extends Controller
             });
         })
         ->whereBetween('created_at', [$primer_dia_mes_actual, $ultimo_dia_mes_actual])
-        ->where('matchup', $request->input('modalidad'))
+        ->where('matchup', $data['modalidad'])
         ->exists();
 
         if ($se_enfrentaron) {
-            return redirect()->back()->with('error', 'Estos equipos ya se han enfrentado una vez este mes');
+            return redirect()->back()->withInput()->with('error', 'Estos equipos ya se han enfrentado una vez este mes');
         }
-
-        $data = $request->validate([
-            'team_id_1' => 'required',
-            'team_id_2' => 'required',
-            'result_1'  => 'required',
-            'result_2'  => 'required',
-            'url'       => Auth::user()->hasRole('juez') ? 'nullable|url' : 'required|url',
-            'modalidad' => 'required',
-        ]);
 
         DB::table('teams_versus')->insert([
             'team_id_1'  => $data['team_id_1'],
@@ -141,16 +161,30 @@ class TeamsVersusController extends Controller
             ->with('success', 'Duelo añadido correctamente');
     }
 
+    /**
+     * Display the specified resource.
+     */
+    public function show(TeamsVersus $duel)
+    {
+        if (Auth::check() && Auth::user()->hasAnyRole(['admin', 'juez', 'arbitro'])) {
+            return redirect()->route('teams_versus.edit', $duel->id);
+        }
+
+        return redirect()->route('teams_versus.all');
+    }
+
 
     /**
      * Show the form for editing the specified resource.
      *
-     * @param  \App\Models\Event  $event
+     * @param  \App\Models\TeamsVersus  $duel
      * @return \Illuminate\Http\Response
      */
     public function edit(TeamsVersus $duel)
     {
-        $teams = Team::all();
+        $this->authorizeStaff();
+
+        $teams = Team::select('id', 'name')->orderBy('name')->get();
 
         return view('teams_versus.edit', compact('duel', 'teams'));
     }
@@ -159,29 +193,70 @@ class TeamsVersusController extends Controller
      * Update the specified resource in storage.
      *
      * @param  \Illuminate\Http\Request  $request
-     * @param  \App\Models\Event $event
+     * @param  \App\Models\TeamsVersus  $duel
      * @return \Illuminate\Http\Response
      */
     public function update(Request $request, TeamsVersus $duel)
     {
-        // Validación
+        $this->authorizeStaff();
+
         $data = $request->validate([
-            'team_id_1' => 'required',
-            'team_id_2' => 'required',
-            'result_1' => 'required|numeric',
-            'result_2' => 'required|numeric'
+            'team_id_1' => 'required|exists:teams,id',
+            'team_id_2' => 'required|exists:teams,id|different:team_id_1',
+            'result_1'  => 'required|integer|min:0',
+            'result_2'  => 'required|integer|min:0',
+            'modalidad' => 'nullable|string|max:50',
+            'url'       => 'nullable|url',
+            'status'    => 'nullable|in:OPEN,CLOSED,INVALID',
         ]);
 
-        // Asignar los valores
-        $duel->team_id_1 = $data['team_id_1'];
-        $duel->team_id_2 = $data['team_id_2'];
-        $duel->result_1 = $data['result_1'];
-        $duel->result_2 = $data['result_2'];
+        DB::transaction(function () use ($data, $duel, $request) {
+            $lockedDuel = TeamsVersus::lockForUpdate()->findOrFail($duel->id);
 
-        $duel->save();
+            $wasScored = ($lockedDuel->status !== 'OPEN' && $lockedDuel->status !== 'INVALID');
+            $oldWinnerId = null;
+            if ($lockedDuel->result_1 > $lockedDuel->result_2) {
+                $oldWinnerId = $lockedDuel->team_id_1;
+            } elseif ($lockedDuel->result_2 > $lockedDuel->result_1) {
+                $oldWinnerId = $lockedDuel->team_id_2;
+            }
 
-        // Redireccionar
-        return redirect()->action('App\Http\Controllers\TeamsVersusController@index');
+            $lockedDuel->team_id_1 = $data['team_id_1'];
+            $lockedDuel->team_id_2 = $data['team_id_2'];
+            $lockedDuel->result_1 = $data['result_1'];
+            $lockedDuel->result_2 = $data['result_2'];
+            if (!empty($data['modalidad'])) {
+                $lockedDuel->matchup = $data['modalidad'];
+            }
+            if ($request->has('url')) {
+                $lockedDuel->url = $data['url'] ?? null;
+            }
+            if (!empty($data['status'])) {
+                $lockedDuel->status = $data['status'];
+            }
+            $lockedDuel->save();
+
+            $isNowScored = ($lockedDuel->status !== 'OPEN' && $lockedDuel->status !== 'INVALID');
+            $newWinnerId = null;
+            if ($lockedDuel->result_1 > $lockedDuel->result_2) {
+                $newWinnerId = $lockedDuel->team_id_1;
+            } elseif ($lockedDuel->result_2 > $lockedDuel->result_1) {
+                $newWinnerId = $lockedDuel->team_id_2;
+            }
+
+            if ($wasScored && $oldWinnerId && (!$isNowScored || (int) $oldWinnerId !== (int) $newWinnerId)) {
+                $oldWinner = Team::lockForUpdate()->find($oldWinnerId);
+                if ($oldWinner && $oldWinner->points_x3 > 0) {
+                    $oldWinner->decrement('points_x3');
+                }
+            }
+
+            if ($isNowScored && $newWinnerId && (!$wasScored || (int) $oldWinnerId !== (int) $newWinnerId)) {
+                Team::where('id', $newWinnerId)->increment('points_x3', 1);
+            }
+        });
+
+        return redirect()->route('teams_versus.index')->with('success', 'Duelo actualizado correctamente.');
     }
 
 
@@ -208,20 +283,39 @@ class TeamsVersusController extends Controller
 
     public function puntuarDuelo(Request $request, $id, $mode, $winner)
     {
-        $duel = TeamsVersus::findOrFail($id);
-        $duel->status = 'CLOSED';
-        $duel->save();
+        $this->authorizeStaff();
 
-        // Determinar el equipo ganador basado en los resultados del duelo
-        $winnerId = ($duel->result_1 > $duel->result_2) ? $duel->team_id_1 : $duel->team_id_2;
+        $alreadyClosed = false;
 
-        // Modificar el modo según la condición
-        $mode = 'points_x3';
+        DB::transaction(function () use ($id, &$alreadyClosed) {
+            $duel = TeamsVersus::lockForUpdate()->findOrFail($id);
 
-        // Incrementar los puntos al equipo ganador
-        DB::table('teams')
-            ->where('id', $winnerId)
-            ->increment($mode, 1);
+            if ($duel->status !== 'OPEN') {
+                $alreadyClosed = true;
+                return;
+            }
+
+            $duel->status = 'CLOSED';
+            $duel->save();
+
+            // Determinar el equipo ganador basado en los resultados del duelo
+            $winnerId = null;
+            if ($duel->result_1 > $duel->result_2) {
+                $winnerId = $duel->team_id_1;
+            } elseif ($duel->result_2 > $duel->result_1) {
+                $winnerId = $duel->team_id_2;
+            }
+
+            if ($winnerId) {
+                DB::table('teams')
+                    ->where('id', $winnerId)
+                    ->increment('points_x3', 1);
+            }
+        });
+
+        if ($alreadyClosed) {
+            return redirect()->back()->with('error', 'Este duelo ya había sido resuelto.');
+        }
 
         return redirect()->back()->with('success', 'Puntuaciones actualizadas correctamente');
     }
@@ -229,32 +323,31 @@ class TeamsVersusController extends Controller
     // Cambiar estado a INVALID y retirar puntos si ya estaba puntuado
     public function invalidate($id)
     {
-        $duel = \App\Models\TeamsVersus::findOrFail($id);
+        $this->authorizeStaff();
 
-        // Si el duelo NO estaba abierto ni ya invalidado, significa que ya se había puntuado
-        if ($duel->status !== 'OPEN' && $duel->status !== 'INVALID') {
+        DB::transaction(function () use ($id) {
+            $duel = TeamsVersus::lockForUpdate()->findOrFail($id);
 
-            // Determinamos quién fue el ganador comparando los resultados
-            $winnerTeamId = null;
-            if ($duel->result_1 > $duel->result_2) {
-                $winnerTeamId = $duel->team_id_1;
-            } elseif ($duel->result_2 > $duel->result_1) {
-                $winnerTeamId = $duel->team_id_2;
-            }
+            // Si el duelo NO estaba abierto ni ya invalidado, significa que ya se había puntuado
+            if ($duel->status !== 'OPEN' && $duel->status !== 'INVALID') {
+                $winnerTeamId = null;
+                if ($duel->result_1 > $duel->result_2) {
+                    $winnerTeamId = $duel->team_id_1;
+                } elseif ($duel->result_2 > $duel->result_1) {
+                    $winnerTeamId = $duel->team_id_2;
+                }
 
-            // Si hubo un ganador claro, le restamos 1 punto en el ranking
-            if ($winnerTeamId) {
-                $winnerTeam = \App\Models\Team::find($winnerTeamId);
-                if ($winnerTeam) {
-                    // OJO: Cambia 'puntos' por el nombre real de tu columna si es diferente (ej: 'points', 'score')
-                    $winnerTeam->decrement('points_x3');
+                if ($winnerTeamId) {
+                    $winnerTeam = Team::lockForUpdate()->find($winnerTeamId);
+                    if ($winnerTeam && $winnerTeam->points_x3 > 0) {
+                        $winnerTeam->decrement('points_x3');
+                    }
                 }
             }
-        }
 
-        // Finalmente, lo marcamos como inválido
-        $duel->status = 'INVALID';
-        $duel->save();
+            $duel->status = 'INVALID';
+            $duel->save();
+        });
 
         return back()->with('success', 'El duelo ha sido invalidado y el punto ha sido retirado del equipo.');
     }
@@ -262,27 +355,30 @@ class TeamsVersusController extends Controller
     // Eliminar el duelo por completo y retirar puntos si aplica
     public function destroy($id)
     {
-        $duel = \App\Models\TeamsVersus::findOrFail($id);
+        $this->authorizeStaff();
 
-        // Aplicamos la misma lógica de justicia: si se borra un duelo puntuado, quitamos el punto
-        if ($duel->status !== 'OPEN' && $duel->status !== 'INVALID') {
-            $winnerTeamId = null;
-            if ($duel->result_1 > $duel->result_2) {
-                $winnerTeamId = $duel->team_id_1;
-            } elseif ($duel->result_2 > $duel->result_1) {
-                $winnerTeamId = $duel->team_id_2;
-            }
+        DB::transaction(function () use ($id) {
+            $duel = TeamsVersus::lockForUpdate()->findOrFail($id);
 
-            if ($winnerTeamId) {
-                $winnerTeam = \App\Models\Team::find($winnerTeamId);
-                if ($winnerTeam) {
-                    $winnerTeam->decrement('points_x'); // Cambia 'puntos' si es necesario
+            // Si se borra un duelo puntuado, quitamos el punto
+            if ($duel->status !== 'OPEN' && $duel->status !== 'INVALID') {
+                $winnerTeamId = null;
+                if ($duel->result_1 > $duel->result_2) {
+                    $winnerTeamId = $duel->team_id_1;
+                } elseif ($duel->result_2 > $duel->result_1) {
+                    $winnerTeamId = $duel->team_id_2;
+                }
+
+                if ($winnerTeamId) {
+                    $winnerTeam = Team::lockForUpdate()->find($winnerTeamId);
+                    if ($winnerTeam && $winnerTeam->points_x3 > 0) {
+                        $winnerTeam->decrement('points_x3');
+                    }
                 }
             }
-        }
 
-        // Eliminamos el registro de la base de datos
-        $duel->delete();
+            $duel->delete();
+        });
 
         return back()->with('success', 'El duelo ha sido eliminado permanentemente y los marcadores han sido ajustados.');
     }

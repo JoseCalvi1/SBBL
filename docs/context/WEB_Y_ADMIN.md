@@ -22,13 +22,13 @@
 - **Duelos y Clanes:**
   - `VersusController`: duelos individuales (`/all-versus`, `/versus/*`, puntuación masiva e invalidación) y modo Generations (`/generations`, `/gversus`).
   - `TeamController` e `InvitationController`: equipos/clanes (`/equipos`, `/equipos-ranking`, gestión de miembros, capitanes e invitaciones).
-  - `TeamsVersusController`: duelos entre equipos (`/all-teams-versus`, `/teams-versus/*`).
+  - `TeamsVersusController`: duelos entre equipos (`/all-teams-versus`, `/teams-versus/*`), edición/resolución/invalidación/borrado restringido a `admin`/`juez`/`arbitro` con recálculo transaccional de `points_x3`.
 
 ## 4. Enciclopedia y Colección de Piezas (`BeybladeDatabaseController`, `BeybladeCollectionController`)
 - **Base de Datos de Piezas:** `/beyblade-database`, `/beyblade-database/beyblades`, `/beyblade-database/parts`.
 - **Modelos de piezas:** `BeybladeDatabase`, `Blade`, `Ratchet`, `Bit`, `OverBlade`, `AssistBlade`.
 - **Colección Personal:** `/beyblade-database/collection` (`BeybladeCollection`) con CRUD, cantidades y borrado masivo.
-- **CRUD de partes:** rutas `/partes/{type}/*`, `/beyblades/*`, `/blades/*`, `/ratchets/*`, `/bits/*`, `/overBlades/*`, `/assistBlades/*`.
+- **CRUD de partes:** rutas `/partes/{type}/*`, `/beyblades/*` (con `DELETE`), `/blades/*` (con `DELETE`), `/ratchets/*` (con `DELETE`), `/bits/*` (con `DELETE`), `/overBlades/*` (con `DELETE`), `/assistBlades/*` (con `DELETE`).
 
 ## 5. Tienda, Carrito, Rifas, Discord y Cuenta
 - **Tienda y Carrito (`CarritoController`, `ProductoController`):** `/tienda`, `/carrito`, `/carrito/add|update|remove/{producto}`, flujo PayPal (`/carrito/paypal/order`, `capture`, `success`, `cancel`). Modelos: `Producto`, `Tienda`, `Carrito`, `CarritoProducto`, `ShopSetting`.
