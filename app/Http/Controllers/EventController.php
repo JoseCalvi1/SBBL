@@ -468,6 +468,7 @@ class EventController extends Controller
             $eventMode = 'points_x3';
 
             $fantasyService = app(\App\Services\Fantasy\FantasyService::class);
+            $communityRacePoints = [];
 
             foreach ($participantes as $p) {
                 $puesto = strtolower($p->puesto);
@@ -483,9 +484,19 @@ class EventController extends Controller
 
                 // REPARTO DE PREMIOS DEL FANTASY
                 $fantasyService->processParticipantReward((int) $id, (int) $p->user_id, (int) $puntos);
+
+                $communityRacePoints[(int) $p->user_id] = (int) $puntos;
             }
 
             $fantasyService->forgetMarketMetricsCache();
+
+            // Community Race: respaldo y reconciliación al validar oficialmente (idempotente)
+            try {
+                app(\App\Services\CommunityRace\CommunityRaceService::class)
+                    ->syncEventPoints($evento, 'validated', $communityRacePoints);
+            } catch (\Throwable $crEx) {
+                \Illuminate\Support\Facades\Log::warning('Error Community Race al validar puntuaciones: ' . $crEx->getMessage());
+            }
 
             $this->actualizarStatus($id, 'CLOSED');
             return redirect()->back()->with('success', 'Puntuaciones actualizadas correctamente');

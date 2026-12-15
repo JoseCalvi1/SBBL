@@ -239,80 +239,106 @@
             </div>
         @endif
 
-        @if (!empty($activeRaffle))
-            <div class="container mb-3">
-                <div class="raffle-alert-banner" role="region" aria-label="Rifa activa">
-                    <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
-                        <div class="d-flex align-items-start gap-3 flex-grow-1">
-                            <div class="conquest-icon-box d-none d-sm-flex flex-shrink-0" style="width: 60px; height: 60px;">
-                                <i class="fas fa-ticket-alt fa-2x"></i>
-                            </div>
-                            <div class="flex-grow-1">
-                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                    <span class="raffle-alert-badge">
-                                        <span class="live-dot" style="margin-right: 0;"></span> RIFA ACTIVA
-                                    </span>
-                                    <span class="badge bg-dark text-warning border border-warning font-Oswald" style="font-size: 0.9rem;">
-                                        <i class="far fa-clock me-1"></i>
-                                        @if ($activeRaffle->ends_at)
-                                            Finaliza: {{ $activeRaffle->ends_at->format('d/m/Y H:i') }}
-                                        @else
-                                            Hasta agotar papeletas
-                                        @endif
-                                    </span>
-                                    <span class="badge bg-black text-info border border-info font-Oswald" style="font-size: 0.9rem;">
-                                        {{ number_format($activeRaffle->ticket_price, 2, ',', '.') }} € / papeleta
-                                    </span>
-                                </div>
+        {{-- CARRUSEL COMPACTO DE BANNERS DESTACADOS (RIFA / NACIONAL / COMMUNITY RACE) --}}
+        @php
+            $homeSlides = [];
+            if (!empty($activeRaffle)) $homeSlides[] = 'raffle';
+            $homeSlides[] = 'nacional';
+            if (!empty($communityRaceData)) $homeSlides[] = 'community_race';
+        @endphp
 
-                                <h3 class="text-white font-Oswald mb-2" style="font-size: 1.8rem; text-shadow: 2px 2px 0 #000;">
-                                    {{ $activeRaffle->title }}
-                                </h3>
+        <div class="container mb-3">
+            <div id="homeBannersCarousel" class="carousel slide" data-bs-ride="carousel" data-bs-interval="6000">
+                <div class="carousel-inner">
+                    @foreach ($homeSlides as $slideIdx => $slideType)
+                        <div class="carousel-item {{ $slideIdx === 0 ? 'active' : '' }}">
+                            @if ($slideType === 'raffle')
+                                <div class="raffle-alert-banner mb-0" role="region" aria-label="Rifa activa">
+                                    <div class="d-flex flex-column flex-lg-row align-items-start align-items-lg-center justify-content-between gap-3">
+                                        <div class="d-flex align-items-start gap-3 flex-grow-1">
+                                            <div class="conquest-icon-box d-none d-sm-flex flex-shrink-0" style="width: 60px; height: 60px;">
+                                                <i class="fas fa-ticket-alt fa-2x"></i>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                    <span class="raffle-alert-badge">
+                                                        <span class="live-dot" style="margin-right: 0;"></span> RIFA ACTIVA
+                                                    </span>
+                                                    <span class="badge bg-dark text-warning border border-warning font-Oswald" style="font-size: 0.9rem;">
+                                                        <i class="far fa-clock me-1"></i>
+                                                        @if ($activeRaffle->ends_at)
+                                                            Finaliza: {{ $activeRaffle->ends_at->format('d/m/Y H:i') }}
+                                                        @else
+                                                            Hasta agotar papeletas
+                                                        @endif
+                                                    </span>
+                                                    <span class="badge bg-black text-info border border-info font-Oswald" style="font-size: 0.9rem;">
+                                                        {{ number_format($activeRaffle->ticket_price, 2, ',', '.') }} € / papeleta
+                                                    </span>
+                                                </div>
 
-                                @if ($activeRaffle->prizes_info)
-                                    <div class="raffle-prizes-box">
-                                        <strong class="text-warning"><i class="fas fa-trophy me-1"></i> Premios:</strong>
-                                        <span>{{ $activeRaffle->prizes_info }}</span>
+                                                <h3 class="text-white font-Oswald mb-2" style="font-size: 1.8rem; text-shadow: 2px 2px 0 #000;">
+                                                    {{ $activeRaffle->title }}
+                                                </h3>
+
+                                                @if ($activeRaffle->prizes_info)
+                                                    <div class="raffle-prizes-box">
+                                                        <strong class="text-warning"><i class="fas fa-trophy me-1"></i> Premios:</strong>
+                                                        <span>{{ $activeRaffle->prizes_info }}</span>
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        </div>
+
+                                        <div class="flex-shrink-0 align-self-stretch align-self-lg-center d-flex align-items-center">
+                                            <a href="{{ route('tickets.buy') }}" class="raffle-buy-btn w-100 text-center">
+                                                <i class="fas fa-shopping-cart me-2"></i> COMPRAR PAPELETAS <i class="fas fa-chevron-right ms-1"></i>
+                                            </a>
+                                        </div>
                                     </div>
-                                @endif
-                            </div>
+                                </div>
+                            @elseif ($slideType === 'nacional')
+                                <div class="evento-banner beycon-banner p-0 overflow-hidden shadow-sm mt-0" style="border-radius: 8px;">
+                                    <a href="{{ route('nacional.inicio') }}" class="d-flex flex-column flex-md-row align-items-center justify-content-between w-100 text-decoration-none p-3 p-md-4">
+                                        <div class="d-flex align-items-center mb-3 mb-md-0">
+                                            <div class="conquest-icon-box me-4 d-none d-sm-flex flex-shrink-0" style="background: var(--shonen-red); border-color: #fff; box-shadow: 3px 3px 0 #fff;">
+                                                <i class="fas fa-ticket-alt fa-2x text-white"></i>
+                                            </div>
+                                            <div class="flex-grow-1">
+                                                <h2 class="text-white font-Oswald mb-0" style="font-size: 2.5rem; text-shadow: 3px 3px 0 var(--shonen-red); line-height: 1;">
+                                                    PORTAL DEL NACIONAL <br><span class="fs-5 text-white-50" style="text-shadow: none;">- REVIVE LOS EVENTOS NACIONALES DE LA SBBL</span>
+                                                </h2>
+                                            </div>
+                                        </div>
+                                        <span class="evento-banner-btn fs-5 px-4 py-3 text-white fw-bold" style="background: var(--shonen-red); border-color: #fff; text-shadow: none;">
+                                            VER DETALLES <i class="fas fa-chevron-right ms-2"></i>
+                                        </span>
+                                    </a>
+                                </div>
+                            @elseif ($slideType === 'community_race')
+                                @include('community_race.partials.home_widget', ['raceData' => $communityRaceData, 'inCarousel' => true])
+                            @endif
                         </div>
+                    @endforeach
+                </div>
 
-                        <div class="flex-shrink-0 align-self-stretch align-self-lg-center d-flex align-items-center">
-                            <a href="{{ route('tickets.buy') }}" class="raffle-buy-btn w-100 text-center">
-                                <i class="fas fa-shopping-cart me-2"></i> COMPRAR PAPELETAS <i class="fas fa-chevron-right ms-1"></i>
-                            </a>
+                @if (count($homeSlides) > 1)
+                    <div class="d-flex justify-content-center align-items-center gap-3 mt-2">
+                        <button class="btn btn-sm btn-dark border border-secondary px-2 py-0 text-warning" type="button" data-bs-target="#homeBannersCarousel" data-bs-slide="prev" aria-label="Anterior">
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <div class="carousel-indicators position-static m-0">
+                            @foreach ($homeSlides as $slideIdx => $slideType)
+                                <button type="button" data-bs-target="#homeBannersCarousel" data-bs-slide-to="{{ $slideIdx }}" class="{{ $slideIdx === 0 ? 'active' : '' }}" aria-label="Slide {{ $slideIdx + 1 }}"></button>
+                            @endforeach
                         </div>
+                        <button class="btn btn-sm btn-dark border border-secondary px-2 py-0 text-warning" type="button" data-bs-target="#homeBannersCarousel" data-bs-slide="next" aria-label="Siguiente">
+                            <i class="fas fa-chevron-right"></i>
+                        </button>
                     </div>
-                </div>
+                @endif
             </div>
-        @endif
-
-        {{-- BANNER DE EVENTO NACIONAL (BEYCON) --}}
-<div class="container mb-2">
-    <!-- Contenedor principal que envuelve AMBAS partes -->
-    <div class="evento-banner beycon-banner p-0 overflow-hidden shadow-sm" style="border-radius: 8px;">
-
-        <!-- 1. Enlace Principal de la Beycon -->
-        <a href="{{ route('nacional.inicio') }}" class="d-flex flex-column flex-md-row align-items-center justify-content-between w-100 text-decoration-none p-3 p-md-4">
-            <div class="d-flex align-items-center mb-3 mb-md-0">
-                <div class="conquest-icon-box me-4 d-none d-sm-flex flex-shrink-0" style="background: var(--shonen-red); border-color: #fff; box-shadow: 3px 3px 0 #fff;">
-                    <i class="fas fa-ticket-alt fa-2x text-white"></i>
-                </div>
-                <div class="flex-grow-1">
-                    <h2 class="text-white font-Oswald mb-0" style="font-size: 3rem; text-shadow: 3px 3px 0 var(--shonen-red); line-height: 1;">
-                        PORTAL DEL NACIONAL <br><span class="fs-4 text-white-50" style="text-shadow: none;">- REVIVE LOS EVENTOS NACIONALES DE LA SBBL </span>
-                    </h2>
-                </div>
-            </div>
-            <span class="evento-banner-btn fs-5 px-4 py-3 text-white fw-bold" style="background: var(--shonen-red); border-color: #fff; text-shadow: none;">
-                VER DETALLES <i class="fas fa-chevron-right ms-2"></i>
-            </span>
-        </a>
-
-    </div>
-</div>
-
+        </div>
 
         {{-- 2. HERO DASHBOARD --}}
         <div class="container mt-4">

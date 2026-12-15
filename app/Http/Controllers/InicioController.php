@@ -186,9 +186,12 @@ class InicioController extends Controller
             $activeRaffle = null;
         }
 
+        $communityRaceData = app(\App\Services\CommunityRace\CommunityRaceService::class)
+            ->getDashboardPayload(Auth::id());
+
     return view('inicio.index', compact(
         'usuarios', 'bladers', 'stamina', 'nuevos', 'antiguos', 'bestUserProfile',
-        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles', 'activeTiersMap', 'activeRaffle'
+        'bestUserRecord', 'bestUser', 'lastMonthName', 'lastYear', 'teams', 'articles', 'activeTiersMap', 'activeRaffle', 'communityRaceData'
     ));
     }
 

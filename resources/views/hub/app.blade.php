@@ -126,6 +126,9 @@
                 </button>
             </div>
 
+            <!-- BANNER COMMUNITY RACE (CONTADOR PRE-ENERO / TU ALIANZA ENE-MAY) -->
+            <div id="hub-community-race-banner" class="mb-3"></div>
+
             <!-- Selectores de Tipo y Región -->
             <div class="flex gap-2 mb-2.5">
                 <div class="relative flex-1">
@@ -185,9 +188,11 @@
             <div class="flex mb-4 bg-gray-900 rounded-lg p-1">
                 <button onclick="switchRankTab('individual')" id="tab-individual" class="rank-tab active flex-1 text-center text-xs tracking-widest py-2 rounded">BLADERS</button>
                 <button onclick="switchRankTab('equipos')" id="tab-equipos" class="rank-tab flex-1 text-center text-xs tracking-widest py-2 rounded">EQUIPOS</button>
+                <button onclick="switchRankTab('alianzas')" id="tab-alianzas" class="rank-tab flex-1 text-center text-xs tracking-widest py-2 rounded">ALIANZAS</button>
             </div>
             <div id="lista-ranking-individual" class="space-y-2 pb-4 block"></div>
             <div id="lista-ranking-equipos" class="space-y-2 pb-4 hidden"></div>
+            <div id="lista-ranking-alianzas" class="space-y-3 pb-4 hidden"></div>
         </section>
 
         <!-- PESTAÑA 3: DUELOS -->

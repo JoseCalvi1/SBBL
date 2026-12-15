@@ -1596,6 +1596,16 @@ class TournamentEngineController extends Controller
                         ->update(['puesto' => $nombrePuesto]);
                 }
 
+                // Community Race: puntuar al instante al cerrar en el Hub (sin afectar la liga oficial)
+                if (in_array($event->beys, ['ranking', 'rankingplus'])) {
+                    try {
+                        app(\App\Services\CommunityRace\CommunityRaceService::class)
+                            ->syncEventPoints($event, 'hub_close');
+                    } catch (\Throwable $crEx) {
+                        \Illuminate\Support\Facades\Log::warning("Error Community Race al cerrar torneo en Hub: " . $crEx->getMessage());
+                    }
+                }
+
                 $this->discordNotifier->sendTournamentReport($event, $clasificacion);
             } catch (\Exception $e) {
                 \Illuminate\Support\Facades\Log::warning("Error post-cierre torneo: " . $e->getMessage());

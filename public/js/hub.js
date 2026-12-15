@@ -95,13 +95,21 @@
 
     document.addEventListener('DOMContentLoaded', () => {
         cargarRegiones(); cargarEventos(); cargarRankingIndividual(); cargarRankingEquipos(); cargarDuelos(); cargarMeta(); cargarPiezas();
+        if (typeof window.cargarCommunityRace === 'function') window.cargarCommunityRace();
     });
 
     function switchRankTab(type) {
         triggerHaptic('light');
-        document.getElementById('tab-individual').classList.remove('active', 'bg-gray-800'); document.getElementById('tab-equipos').classList.remove('active', 'bg-gray-800');
-        document.getElementById('lista-ranking-individual').classList.add('hidden'); document.getElementById('lista-ranking-equipos').classList.add('hidden');
-        document.getElementById(`tab-${type}`).classList.add('active', 'bg-gray-800'); document.getElementById(`lista-ranking-${type}`).classList.remove('hidden');
+        ['individual', 'equipos', 'alianzas'].forEach(t => {
+            const tabEl = document.getElementById(`tab-${t}`);
+            const listEl = document.getElementById(`lista-ranking-${t}`);
+            if (tabEl) tabEl.classList.remove('active', 'bg-gray-800');
+            if (listEl) listEl.classList.add('hidden');
+        });
+        const activeTab = document.getElementById(`tab-${type}`);
+        const activeList = document.getElementById(`lista-ranking-${type}`);
+        if (activeTab) activeTab.classList.add('active', 'bg-gray-800');
+        if (activeList) activeList.classList.remove('hidden');
     }
 
     // --- ARENA PRINCIPAL ---
@@ -176,10 +184,17 @@
 
         try {
             if (seccion === 'eventos') {
-                await cargarEventos();
+                await Promise.all([
+                    cargarEventos(),
+                    typeof window.cargarCommunityRace === 'function' ? window.cargarCommunityRace() : Promise.resolve()
+                ]);
                 mostrarToast("⚡ Lista de eventos actualizada");
             } else if (seccion === 'ranking') {
-                await Promise.all([cargarRankingIndividual(), cargarRankingEquipos()]);
+                await Promise.all([
+                    cargarRankingIndividual(),
+                    cargarRankingEquipos(),
+                    typeof window.cargarCommunityRace === 'function' ? window.cargarCommunityRace() : Promise.resolve()
+                ]);
                 mostrarToast("🏆 Rankings sincronizados");
             } else if (seccion === 'duelos') {
                 await cargarDuelos();

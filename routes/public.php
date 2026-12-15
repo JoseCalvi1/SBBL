@@ -177,6 +177,7 @@ Route::get('/copa-3-to-1', [InicioController::class, 'copa3to1'])->name('inicio.
 
     Route::get('/rankings', [ProfileController::class, 'ranking'])->name('profiles.ranking');
     Route::get('/ranking-splits', [ProfileController::class, 'rankingPorSplits'])->name('profiles.splits');
+    Route::get('/community-race', [\App\Http\Controllers\CommunityRaceController::class, 'index'])->name('community_race.index');
     Route::get('/wrapped/{profile}', [ProfileController::class, 'wrapped'])->name('profiles.wrapped');
     Route::get('/profiles/{profile}/export', [ProfileController::class, 'exportHistoryCsv'])->name('profiles.export');
     Route::get('/profiles/{profile}/tournament-card/{event}', [ProfileController::class, 'getTournamentCardSummary'])->name('profiles.tournament_card');

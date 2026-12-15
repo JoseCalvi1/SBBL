@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\CommunityRaceController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HubController;
 use App\Http\Controllers\Rpg\RpgAdminController;
@@ -69,6 +70,30 @@ Route::get('/cron/fantasy-monthly', function (\Illuminate\Http\Request $request)
     return '<pre>' . Artisan::output() . '</pre>';
 });
 
+Route::get('/cron/community-race-draft', function (\Illuminate\Http\Request $request) {
+    $expectedToken = (string) config('sbbl.cron_token');
+    $providedToken = (string) ($request->header('X-Cron-Token') ?: $request->query('token', ''));
+
+    if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+        abort(403, 'Acceso no autorizado.');
+    }
+
+    Artisan::call('community-race:draft');
+    return '<pre>' . Artisan::output() . '</pre>';
+});
+
+Route::get('/cron/community-race-close', function (\Illuminate\Http\Request $request) {
+    $expectedToken = (string) config('sbbl.cron_token');
+    $providedToken = (string) ($request->header('X-Cron-Token') ?: $request->query('token', ''));
+
+    if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+        abort(403, 'Acceso no autorizado.');
+    }
+
+    Artisan::call('community-race:close-month');
+    return '<pre>' . Artisan::output() . '</pre>';
+});
+
 /*
 |--------------------------------------------------------------------------
 | 2. API Y MOTOR DE TORNEOS COMPARTIDO (Accesible desde Web y Hub)
@@ -90,6 +115,9 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::get('/ultimo-deck', [HubController::class, 'getUltimoDeck']);
     Route::get('/ranking', [HubController::class, 'getRanking']);
     Route::get('/ranking-equipos', [HubController::class, 'getTeamRanking']);
+    Route::get('/community-race', [CommunityRaceController::class, 'apiDashboard']);
+    Route::get('/community-race/squads/{squadId}/chat', [CommunityRaceController::class, 'getSquadMessages']);
+    Route::post('/community-race/squads/{squadId}/chat', [CommunityRaceController::class, 'storeSquadMessage']);
     Route::get('/duelos', [HubController::class, 'getTeamDuels']);
     Route::post('/duelos', [HubController::class, 'storeTeamDuel']);
     Route::get('/perfil/{id}', [HubController::class, 'getPlayerProfile']);

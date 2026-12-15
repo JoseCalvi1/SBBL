@@ -30,4 +30,21 @@ return [
     |--------------------------------------------------------------------------
     */
     'cron_token' => env('SBBL_CRON_TOKEN'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Community Race (Ruta de Alianzas)
+    |--------------------------------------------------------------------------
+    |
+    | Mecánica competitiva paralela (enero a mayo) con escuadrones equilibrados
+    | por nivel y mezcla geográfica. Cero impacto en el Ranking Nacional.
+    |
+    */
+    'community_race' => [
+        'squad_size' => (int) env('SBBL_COMMUNITY_RACE_SQUAD_SIZE', 5),
+        'start_month' => (int) env('SBBL_COMMUNITY_RACE_START_MONTH', 1),
+        'end_month' => (int) env('SBBL_COMMUNITY_RACE_END_MONTH', 5),
+        'min_tournaments' => (int) env('SBBL_COMMUNITY_RACE_MIN_TOURNAMENTS', 1),
+        'force_active' => (bool) env('SBBL_COMMUNITY_RACE_FORCE_ACTIVE', false),
+    ],
 ];
