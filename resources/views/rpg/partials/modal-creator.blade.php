@@ -236,8 +236,13 @@
                         <div class="font-pixel text-xs text-amber-300">DRAFT INICIAL: ELIGE 3 BLADERS REALES</div>
                         <div class="text-sm text-slate-300">Regla 3on3 oficial: no se puede repetir ningún Blade, Ratchet ni Bit.</div>
                     </div>
-                    <div id="draft-counter-badge" class="font-pixel text-xs px-2.5 py-1 bg-slate-800 border border-amber-400 text-amber-300">
-                        0 / 3 ELEGIDOS
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="RpgUI.rerollDraftCandidates()" class="pixel-btn pixel-btn-cyan py-1.5 px-2.5 text-[10px]">
+                            🎲 OTROS 6
+                        </button>
+                        <div id="draft-counter-badge" class="font-pixel text-xs px-2.5 py-1 bg-slate-800 border border-amber-400 text-amber-300">
+                            0 / 3 ELEGIDOS
+                        </div>
                     </div>
                 </div>
 

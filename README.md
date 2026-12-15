@@ -1,62 +1,80 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400"></a></p>
+# SBBL — Spanish BeyBattle League
 
-<p align="center">
-<a href="https://travis-ci.org/laravel/framework"><img src="https://travis-ci.org/laravel/framework.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Plataforma web, Hub operativo de torneos, módulo BeyLab, Conquista, Fantasy y RPG de la **Spanish BeyBattle League**.
 
-## About Laravel
+---
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Requisitos del entorno
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+* **PHP:** `^8.0` (recomendado `8.0.x`) con extensiones estándar de Laravel (`pdo_mysql`, `mbstring`, `openssl`, `tokenizer`, `xml`, `ctype`, `json`, `bcmath`, `fileinfo`, `gd`).
+* **Base de datos:** MySQL 5.7+ / 8.0+ (o MariaDB equivalente).
+* **Composer:** `2.x`
+* **Node.js:** Recomendado **Node 16 o 18 LTS** (el proyecto usa `laravel-mix ^6.0.49` + `sass ^1.32`). Si usas una versión muy reciente de Node (20+), puede requerir `NODE_OPTIONS=--openssl-legacy-provider` o `nvm` para compilar con `npm run dev`.
+* **Servidor web local con soporte de subdominios:** Se recomienda **Laragon** (en Windows, crea automáticamente VirtualHosts `*.test`) o **Docker / Laravel Sail** / Apache + VirtualHosts manuales.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+> ⚠️ **Importante:** No uses `php artisan serve` (`127.0.0.1:8000`). SBBL utiliza enrutamiento por subdominios (`Route::domain(...)`) y cookies compartidas (`SESSION_DOMAIN=.sbbl.test`).
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Instalación en local (paso a paso)
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains over 1500 video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+### 1. Clonar e instalar dependencias
+```bash
+git clone <URL_DEL_REPOSITORIO> SBBL
+cd SBBL
+composer install
+npm install
+npm run dev
+```
 
-## Laravel Sponsors
+### 2. Configurar variables de entorno
+```bash
+cp .env.example .env
+php artisan key:generate
+php artisan storage:link
+```
+Edita `.env` con tus datos locales de MySQL (`DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`).
+* Si necesitas credenciales de desarrollo compartidas (Discord OAuth, PayPal Sandbox, etc.), pídelas por privado al responsable del proyecto.
+* En local se recomienda mantener `APP_ENV=local`, `BROADCAST_DRIVER=log` y `MAIL_MAILER=log`.
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the Laravel [Patreon page](https://patreon.com/taylorotwell).
+### 3. Configurar subdominios locales (`hosts`)
+Añade las siguientes líneas al archivo `hosts` de tu sistema operativo (`C:\Windows\System32\drivers\etc\hosts` en Windows como Administrador, o `/etc/hosts` en Linux/macOS):
 
-### Premium Partners
+```text
+127.0.0.1 sbbl.test
+127.0.0.1 hub.sbbl.test
+127.0.0.1 conquista.sbbl.test
+127.0.0.1 fantasy.sbbl.test
+127.0.0.1 nacional.sbbl.test
+127.0.0.1 rpg.sbbl.test
+```
 
-- **[Vehikl](https://vehikl.com/)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Cubet Techno Labs](https://cubettech.com)**
-- **[Cyber-Duck](https://cyber-duck.co.uk)**
-- **[Many](https://www.many.co.uk)**
-- **[Webdock, Fast VPS Hosting](https://www.webdock.io/en)**
-- **[DevSquad](https://devsquad.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel/)**
-- **[OP.GG](https://op.gg)**
+Asegúrate de que tu servidor web (Laragon/Apache/Nginx) apunta todos esos dominios a la carpeta `public/` del proyecto.
+* En **Laragon**, basta con activar *Auto virtual hosts* y/o añadir los alias en el `.conf` del sitio.
 
-## Contributing
+### 4. Base de datos
+Crea una base de datos vacía llamada `sbbl` en MySQL y ejecuta:
+```bash
+php artisan migrate --seed
+```
+Seeders adicionales disponibles según el módulo que vayas a probar:
+```bash
+php artisan db:seed --class=RpgDatabaseSeeder
+php artisan db:seed --class=FantasyTestDataSeeder
+```
+*(Alternativamente, puedes importar un dump `.sql` de pruebas proporcionado por el equipo).*
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+---
 
-## Code of Conduct
+## Flujo de trabajo en equipo (Git + IA)
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+1. **Nunca trabajes directamente sobre `master`:** Crea siempre una rama desde `master` actualizado:
+   ```bash
+   git checkout master
+   git pull origin master
+   git checkout -b feat/nombre-de-tu-tarea
+   ```
+   Usa prefijos claros: `feat/...`, `fix/...`, `refactor/...`.
+2. **Pull Requests:** Cuando termines tu tarea, sube tu rama (`git push -u origin feat/...`) y abre un Pull Request hacia `master` para revisión.
+3. **Archivos locales e IDE:** `.env`, `/vendor`, `/node_modules`, `/.vscode` y `/.idea` están ignorados en `.gitignore`. Cada desarrollador puede usar su propio editor y asistente de IA libremente.
+4. **Contexto para asistentes de IA:** El archivo [GEMINI.md](GEMINI.md) documenta la arquitectura, subdominios, motores de torneo, BeyLab y reglas de negocio críticas. Mantenlo como referencia para cualquier asistente de IA.

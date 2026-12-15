@@ -144,6 +144,9 @@ class RpgProfileController extends Controller
             ->limit(120)
             ->get();
 
+        // Mezclar los 120 candidatos reales y el respaldo para que no salgan siempre los mismos 6
+        $rows = $rows->shuffle();
+
         // Elegimos hasta 6 bladers distintos con piezas lo más variadas posible (al menos 3 con 0 piezas repetidas)
         $candidates = [];
         $usedUsers = [];
@@ -193,6 +196,7 @@ class RpgProfileController extends Controller
             ['name' => 'Mateo Fang',     'region' => 'Galicia',   'points' => 29, 'blade' => 'SharkEdge',     'ratchet' => '3-80', 'bit' => 'LowFlat'],
             ['name' => 'Elena Arcana',   'region' => 'Andalucía', 'points' => 54, 'blade' => 'WizardArrow',   'ratchet' => '4-80', 'bit' => 'Orb'],
         ];
+        shuffle($fallbacks);
 
         foreach ($fallbacks as $fb) {
             if (count($candidates) >= 6) {

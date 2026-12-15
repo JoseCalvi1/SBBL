@@ -555,11 +555,15 @@
 
             document.getElementById('creator-step-1').classList.add('hidden');
             document.getElementById('creator-step-2').classList.remove('hidden');
+            await this.rerollDraftCandidates();
+        },
+
+        async rerollDraftCandidates() {
             document.getElementById('draft-candidates-grid').innerHTML =
                 '<div class="col-span-full text-center text-slate-400 py-6">Cargando bladers reales de la SBBL...</div>';
 
             try {
-                const res = await fetch(global.RPG_BOOT.routes.draftCandidates, {
+                const res = await fetch(`${global.RPG_BOOT.routes.draftCandidates}?t=${Date.now()}`, {
                     headers: { 'Accept': 'application/json' },
                 });
                 const data = await res.json();
