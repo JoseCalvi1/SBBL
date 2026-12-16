@@ -23,3 +23,8 @@
   - Migrados los modales de eliminación a atributos Bootstrap 5 (`data-bs-toggle`, `data-bs-target`, `data-bs-dismiss`).
   - Añadidas rutas `DELETE` para `/beyblades/{id}`, `/blades/{id}`, `/ratchets/{id}`, `/bits/{id}`, `/overBlades/{id}` y `/assistBlades/{id}`, además de corregir el orden de parámetros y normalización en `BeybladeDatabaseController@destroy`.
   - Corregidos `data-type` (`assistblades`, `overblades`, `beyblades`), alertas de sesión en vistas y typo de `recolor` en `updateBit`.
+
+## 2026-12-15 — Notificaciones Web Push y Recordatorio In-App de Deck en el Hub PWA
+- **Base de datos y modelo:** migración `2026_12_15_183000_create_push_subscriptions_and_deck_reminders.php` (tabla `push_subscriptions` + columna `deck_reminder_sent_at` en `assist_user_event`) y modelo `App\Models\PushSubscription`.
+- **Backend y Cron:** `PushNotificationController` (`/api/push/subscribe`, `/api/push/unsubscribe`, `/api/push/pending-deck-reminders`), servicio `App\Services\Push\WebPushService` (PHP puro con `openssl` + `Guzzle`, sin dependencias extra de Composer), comando `events:deck-reminders` (`SendEventDeckReminders`) cada 10 min en `Kernel.php`, ruta `/cron/event-deck-reminders` protegida por `SBBL_CRON_TOKEN`, y configuración `webpush` (VAPID) en `config/sbbl.php`.
+- **PWA / Frontend Hub:** `public/sw.js` actualizado con listeners `push` y `notificationclick` (abre `/?openDeck=ID`); toggle activar/desactivar avisos en `hub/partials/header.blade.php`, banner in-app de recordatorio en `hub/partials/banners.blade.php`, exposición de `vapidPublicKey` en `hub/scripts.blade.php` y lógica completa en `public/js/hub.js` y `resources/js/hub.js`.

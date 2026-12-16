@@ -11,7 +11,8 @@
         csrfToken: @json(csrf_token()),
         userId: @json(Auth::id()),
         userRoles: @json(Auth::check() ? Auth::user()->roles->pluck('name')->values() : []),
-        paypalEnabled: @json(!empty($hubPaypalClientId))
+        paypalEnabled: @json(!empty($hubPaypalClientId)),
+        vapidPublicKey: @json(config('sbbl.webpush.public_key'))
     });
 </script>
 @if(!empty($hubPaypalClientId))

@@ -29,6 +29,9 @@ class Kernel extends ConsoleKernel
         // Community Race (enero a mayo): oleada diaria de drafting a las 03:00 y cierre mensual el día 1 a las 00:10
         $schedule->command('community-race:draft')->dailyAt('03:00');
         $schedule->command('community-race:close-month')->monthlyOn(1, '00:10');
+
+        // Recordatorios Web Push (~1h antes del torneo) a inscritos sin deck
+        $schedule->command('events:deck-reminders')->everyTenMinutes();
     }
 
     /**

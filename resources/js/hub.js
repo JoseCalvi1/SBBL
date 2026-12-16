@@ -638,6 +638,7 @@
                 const wasEditingOther = currentTargetUserId !== null;
                 cerrarModal();
                 cargarEventos();
+                if (typeof comprobarRecordatoriosDeck === 'function') comprobarRecordatoriosDeck();
 
                 if (wasEditingOther) {
                     const modalBatalla = document.getElementById('batallaModal');
@@ -3914,4 +3915,190 @@
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; installBanner.classList.remove('hidden'); });
     btnInstall.addEventListener('click', async () => { if (deferredPrompt) { deferredPrompt.prompt(); const { outcome } = await deferredPrompt.userChoice; deferredPrompt = null; installBanner.classList.add('hidden'); if (outcome === 'accepted') mostrarToast("⏳ Instalando..."); } });
     window.addEventListener('appinstalled', () => { installBanner.classList.add('hidden'); mostrarToast("✅ App instalada"); });
-    if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(e => console.error('Error PWA: ', e)); }); }
+    if ('serviceWorker' in navigator) { window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').then(() => initPushNotifications()).catch(e => console.error('Error PWA: ', e)); }); }
+
+    // =========================================================================
+    // NOTIFICACIONES WEB PUSH (PUNTO 1) Y RECORDATORIO IN-APP DE DECK (PUNTO 3)
+    // =========================================================================
+    function urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        const outputArray = new Uint8Array(rawData.length);
+        for (let i = 0; i < rawData.length; ++i) {
+            outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+    }
+
+    function actualizarEstadoBotonPush(isSubscribed) {
+        const btn = document.getElementById('btnPushToggle');
+        const icon = document.getElementById('pushToggleIcon');
+        const label = document.getElementById('pushToggleLabel');
+        if (!btn || !icon) return;
+
+        if (isSubscribed) {
+            btn.classList.remove('border-gray-700', 'text-gray-400');
+            btn.classList.add('border-cyan-500', 'text-cyan-300');
+            icon.className = 'fas fa-bell text-cyan-400';
+            if (label) label.textContent = 'AVISOS ON';
+            btn.title = 'Avisos activados — pulsa para desactivar';
+        } else {
+            btn.classList.remove('border-cyan-500', 'text-cyan-300');
+            btn.classList.add('border-gray-700', 'text-gray-400');
+            icon.className = 'fas fa-bell-slash text-gray-500';
+            if (label) label.textContent = 'AVISOS OFF';
+            btn.title = 'Avisos desactivados — pulsa para activar';
+        }
+    }
+
+    async function initPushNotifications() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+            actualizarEstadoBotonPush(false);
+            return;
+        }
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            const sub = await reg.pushManager.getSubscription();
+            actualizarEstadoBotonPush(Boolean(sub));
+        } catch (e) {
+            console.error('Error comprobando suscripción Push:', e);
+        }
+    }
+
+    async function togglePushNotifications() {
+        const isIOSDevice = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+
+        if (isIOSDevice && !isStandaloneMode) {
+            mostrarToast('En iPhone debes añadir el Hub a la pantalla de inicio para activar los avisos.', true);
+            return;
+        }
+
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+            mostrarToast('Tu navegador no soporta notificaciones push.', true);
+            return;
+        }
+
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || (window.SBBL_CONFIG && window.SBBL_CONFIG.csrfToken) || '';
+        const vapidKey = (window.SBBL_CONFIG && window.SBBL_CONFIG.vapidPublicKey) || '';
+
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            const existingSub = await reg.pushManager.getSubscription();
+
+            if (existingSub) {
+                const endpoint = existingSub.endpoint;
+                await existingSub.unsubscribe();
+                await fetch('/api/push/unsubscribe', {
+                    method: 'DELETE',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({ endpoint })
+                });
+                actualizarEstadoBotonPush(false);
+                mostrarToast('🔕 Avisos de torneos desactivados.');
+                return;
+            }
+
+            if (!vapidKey) {
+                mostrarToast('Notificaciones push aún no configuradas en el servidor.', true);
+                return;
+            }
+
+            const permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                mostrarToast('Permiso de notificaciones denegado en el navegador.', true);
+                return;
+            }
+
+            const newSub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(vapidKey)
+            });
+
+            const subJson = newSub.toJSON();
+            const contentEncoding = (PushManager.supportedContentEncodings && PushManager.supportedContentEncodings[0]) || 'aes128gcm';
+
+            const res = await fetch('/api/push/subscribe', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    endpoint: subJson.endpoint,
+                    keys: subJson.keys,
+                    contentEncoding
+                })
+            });
+
+            if (!res.ok) {
+                await newSub.unsubscribe();
+                mostrarToast('Error al guardar la suscripción de avisos.', true);
+                return;
+            }
+
+            actualizarEstadoBotonPush(true);
+            mostrarToast('🔔 ¡Avisos de torneos activados! Te recordaremos 1h antes si falta tu deck.');
+        } catch (err) {
+            console.error('Error gestionando Push:', err);
+            mostrarToast('No se pudo actualizar el estado de las notificaciones.', true);
+        }
+    }
+
+    async function comprobarRecordatoriosDeck() {
+        const banner = document.getElementById('deckReminderBanner');
+        if (!banner) return;
+
+        try {
+            const res = await fetch('/api/push/pending-deck-reminders', {
+                headers: { 'Accept': 'application/json' }
+            });
+            if (!res.ok) return;
+            const data = await res.json();
+            const reminders = data.reminders || [];
+
+            if (reminders.length === 0) {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            const rem = reminders[0];
+            const titleEl = document.getElementById('deckReminderTitle');
+            const subEl = document.getElementById('deckReminderSubtitle');
+            const actionBtn = document.getElementById('btnDeckReminderAction');
+
+            const tiempoTexto = rem.minutes_left > 0 ? `FALTAN ${rem.minutes_left} MIN` : 'EMPIEZA YA';
+            if (titleEl) titleEl.textContent = `⏰ ${tiempoTexto}: ${rem.name}`;
+            if (subEl) subEl.textContent = `Inicio ${rem.time}h — Aún no has registrado tu deck.`;
+            if (actionBtn) {
+                actionBtn.onclick = () => abrirModal(rem.event_id, 'OPEN');
+            }
+            banner.classList.remove('hidden');
+        } catch (e) {
+            console.error('Error comprobando recordatorios de deck:', e);
+        }
+    }
+
+    window.addEventListener('load', () => {
+        comprobarRecordatoriosDeck();
+
+        // Si el usuario llega desde una notificación push (?openDeck=EVENT_ID), abrimos el modal del deck
+        const params = new URLSearchParams(window.location.search);
+        const openDeckId = params.get('openDeck');
+        if (openDeckId && /^\d+$/.test(openDeckId)) {
+            params.delete('openDeck');
+            const cleanUrl = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+            window.history.replaceState({}, document.title, cleanUrl);
+            setTimeout(() => {
+                if (typeof abrirModal === 'function') {
+                    abrirModal(parseInt(openDeckId, 10), 'OPEN');
+                }
+            }, 900);
+        }
+    });

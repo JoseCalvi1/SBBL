@@ -10,6 +10,10 @@
   - Duelos de equipos desde Hub: `GET/POST /api/duelos`.
   - CRUD de eventos desde Hub: `GET/POST/PUT/DELETE /api/eventos`.
   - Inscripción y staff: guardar deck (`/api/torneos/{eventId}/deck`), PayPal de evento (`/api/torneos/{event}/paypal/order|capture`), cancelar asistencia, toggle juez, comenzar torneo, añadir/quitar staff (`/api/torneos/{eventId}/staff/*`).
+  - **Notificaciones Web Push y recordatorio in-app (`PushNotificationController`, `PushSubscription`, `SendEventDeckReminders`):**
+    - `POST /api/push/subscribe`, `DELETE /api/push/unsubscribe`, `GET /api/push/pending-deck-reminders`.
+    - Botón toggle en cabecera del Hub (`#btnPushToggle` en `header.blade.php`) para activar/desactivar avisos por dispositivo; banner in-app (`#deckReminderBanner` en `banners.blade.php`) si falta ≤ 60 min y no hay deck registrado; deep link `?openDeck=ID` desde `public/sw.js`.
+    - Claves VAPID en `config/sbbl.php` (`webpush`) y control anti-duplicados `deck_reminder_sent_at` en `assist_user_event`.
 
 ## 2. Motores de Torneo y Arena en Vivo (`TournamentEngineController`)
 - **Visores públicos:**

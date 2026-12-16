@@ -3,6 +3,7 @@
 use App\Http\Controllers\CommunityRaceController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\HubController;
+use App\Http\Controllers\PushNotificationController;
 use App\Http\Controllers\Rpg\RpgAdminController;
 use App\Http\Controllers\Rpg\RpgController;
 use App\Http\Controllers\Rpg\RpgProfileController;
@@ -94,6 +95,18 @@ Route::get('/cron/community-race-close', function (\Illuminate\Http\Request $req
     return '<pre>' . Artisan::output() . '</pre>';
 });
 
+Route::get('/cron/event-deck-reminders', function (\Illuminate\Http\Request $request) {
+    $expectedToken = (string) config('sbbl.cron_token');
+    $providedToken = (string) ($request->header('X-Cron-Token') ?: $request->query('token', ''));
+
+    if ($expectedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+        abort(403, 'Acceso no autorizado.');
+    }
+
+    Artisan::call('events:deck-reminders');
+    return '<pre>' . Artisan::output() . '</pre>';
+});
+
 /*
 |--------------------------------------------------------------------------
 | 2. API Y MOTOR DE TORNEOS COMPARTIDO (Accesible desde Web y Hub)
@@ -123,6 +136,11 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::get('/perfil/{id}', [HubController::class, 'getPlayerProfile']);
     Route::get('/equipos', [HubController::class, 'getAllTeams']);
     Route::post('/lab/analizar', [HubController::class, 'analizarDeckLab']);
+
+    // Notificaciones Web Push y recordatorios de deck (Hub PWA)
+    Route::post('/push/subscribe', [PushNotificationController::class, 'subscribe']);
+    Route::delete('/push/unsubscribe', [PushNotificationController::class, 'unsubscribe']);
+    Route::get('/push/pending-deck-reminders', [PushNotificationController::class, 'pendingDeckReminders']);
 
     // Inscripción, Decks y Arbitraje de Torneos
     Route::post('/torneos/{eventId}/deck', [HubController::class, 'guardarDeck']);

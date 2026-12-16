@@ -34,6 +34,7 @@ Definidas en `app/Console/Kernel.php` y también ejecutables vía HTTP protegido
 - `community-race:close-month` (`CommunityRaceCloseMonth`) — Día 1 de cada mes 00:10. Endpoint: `/cron/community-race-close`.
 - `fantasy:weekly-rewards` (`FantasyWeeklyRewards`) — Endpoint: `/cron/fantasy-weekly`.
 - `fantasy:monthly-rewards` (`FantasyMonthlyRewards`) — Endpoint: `/cron/fantasy-monthly`.
+- `events:deck-reminders` (`SendEventDeckReminders`) — Cada 10 min (recordatorios Web Push ~1h antes a inscritos sin deck). Endpoint: `/cron/event-deck-reminders`.
 - `subscriptions:reset` (`ResetSubscriptions`) — Reinicio de suscripciones.
 - `/limpiar-cache` — Limpieza de caché vía `Artisan::call('cache:clear')`.
 

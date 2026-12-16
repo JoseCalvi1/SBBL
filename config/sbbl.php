@@ -47,4 +47,15 @@ return [
         'min_tournaments' => (int) env('SBBL_COMMUNITY_RACE_MIN_TOURNAMENTS', 1),
         'force_active' => (bool) env('SBBL_COMMUNITY_RACE_FORCE_ACTIVE', false),
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Notificaciones Web Push (Hub PWA - Claves VAPID)
+    |--------------------------------------------------------------------------
+    */
+    'webpush' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT', env('APP_URL', 'https://hub.sbbl.es')),
+    ],
 ];
