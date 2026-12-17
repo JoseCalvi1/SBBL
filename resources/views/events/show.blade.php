@@ -139,14 +139,10 @@
         $hoy = \Carbon\Carbon::now()->format('Y-m-d');
         $diffInHours = \Carbon\Carbon::parse($event->date)->diffInHours(\Carbon\Carbon::now(), false);
 
-        // Permisos de Juez / Staff sobre el evento
+        // Permisos de Juez / Staff sobre el evento (unificados vía EventPolicy)
         $isUserAdminOrJudgeRole = Auth::check() && Auth::user()->hasAnyRole(['admin', 'juez']);
         $isUserAssignedJudge = Auth::check() && $event->judges->contains('id', Auth::id());
-        $canManageTournament = Auth::check() && (
-            Auth::user()->hasAnyRole(['admin', 'juez', 'arbitro']) ||
-            $isUserAssignedJudge ||
-            $event->created_by == Auth::id()
-        );
+        $canManageTournament = Auth::check() && Auth::user()->can('manageArena', $event);
 
         // Cálculo de límite de aforo real
         $limit = 9999;

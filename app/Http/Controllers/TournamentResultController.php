@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Event;
 use App\Models\TournamentResult;
 use App\Services\Analytics\BeyLabService;
 use App\Services\Subscription\SubscriptionService;
@@ -13,7 +14,21 @@ class TournamentResultController extends Controller
 {
     public function store(Request $request, $eventId)
     {
+        $user = Auth::user();
         $userId = Auth::id();
+        $event = Event::findOrFail($eventId);
+
+        if (!$user || !$user->can('editDeck', [$event, (int) $userId])) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede modificar los decks.'
+                : '⛔ El torneo ya está en curso o pendiente. No puedes modificar tu deck.';
+
+            if ($request->ajax() || $request->wantsJson()) {
+                return response()->json(['success' => false, 'message' => $msg], 403);
+            }
+
+            return redirect()->back()->with('error', $msg);
+        }
 
         if ($request->has('is_tentative')) {
             TournamentResult::where('user_id', $userId)

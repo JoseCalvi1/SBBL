@@ -31,20 +31,7 @@ class TournamentEngineController extends Controller
             return false;
         }
 
-        if ($user->hasAnyRole(['admin', 'juez', 'arbitro', 'revisor'])) {
-            return true;
-        }
-
-        if ($event->judges()->where('user_id', $user->id)->exists()) {
-            return true;
-        }
-
-        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with($event->name, 'Duelo Express:');
-        if (!$isTeamEvent && $event->created_by == $user->id) {
-            return true;
-        }
-
-        return false;
+        return $user->can('manageArena', $event);
     }
 
     public function getArenaDashboard(Request $request, $eventId)
@@ -1378,10 +1365,7 @@ class TournamentEngineController extends Controller
         }
 
         $user = auth()->user();
-        $canManageHelpers = $user && (
-            $user->hasAnyRole(['admin', 'juez', 'revisor']) ||
-            (!$isTeamEvent && $event->created_by == $user->id)
-        );
+        $canManageHelpers = $user ? $user->can('manageStaff', $event) : false;
 
         $availableUsers = [];
         if ($isStaff) {
@@ -1485,7 +1469,10 @@ class TournamentEngineController extends Controller
         $event = Event::findOrFail($match->event_id);
 
         if (!$this->canManageEvent($event)) {
-            return response()->json(['success' => false, 'message' => 'No tienes permisos de arbitraje.']);
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está finalizado/cerrado. Solo un administrador puede editarlo.'
+                : 'No tienes permisos de arbitraje.';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         $previousJudge = null;
@@ -1506,13 +1493,15 @@ class TournamentEngineController extends Controller
     public function unlockMatch($matchId)
     {
         $match = TournamentMatch::findOrFail($matchId);
+        $event = Event::findOrFail($match->event_id);
 
-        if ($match->locked_by === auth()->id() || (auth()->check() && auth()->user()->hasAnyRole(['admin', 'juez', 'revisor']))) {
+        if (auth()->check() && auth()->user()->can('unlockMatch', [$event, $match->locked_by])) {
             $match->locked_by = null;
             $match->save();
+            return response()->json(['success' => true]);
         }
 
-        return response()->json(['success' => true]);
+        return response()->json(['success' => false, 'message' => '⛔ No tienes permisos para desbloquear esta mesa.'], 403);
     }
 
     public function finalizeTournament($eventId)
@@ -1893,6 +1882,106 @@ class TournamentEngineController extends Controller
     {
         $event = \App\Models\Event::with('region')->findOrFail($eventId);
         return view('hub.tv', compact('event'));
+    }
+
+    public function showCameraMode(Request $request, $eventId)
+    {
+        $event = \App\Models\Event::with('region')->findOrFail($eventId);
+        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with((string) $event->name, 'Duelo Express:');
+        $camChannel = max(1, min(6, (int) $request->query('cam', 1)));
+        return view('hub.camera', compact('event', 'isTeamEvent', 'camChannel'));
+    }
+
+    public function setCameraFocusMatch(Request $request, $eventId)
+    {
+        $event = Event::findOrFail($eventId);
+        if (!auth()->check() || !auth()->user()->can('manageArena', $event)) {
+            return response()->json(['success' => false, 'message' => 'Sin permisos para enfocar cámara en este torneo.'], 403);
+        }
+
+        $camChannel = max(1, min(6, (int) $request->input('cam', 1)));
+        $matchId = $request->input('match_id');
+        $cacheKey = "sbbl_camera_focus_{$eventId}_cam_{$camChannel}";
+
+        if (empty($matchId)) {
+            \Illuminate\Support\Facades\Cache::forget($cacheKey);
+            return response()->json(['success' => true, 'cam' => $camChannel, 'focused_match_id' => null, 'message' => "Cámara {$camChannel} en modo espera."]);
+        }
+
+        $match = TournamentMatch::where('event_id', $eventId)->findOrFail($matchId);
+        \Illuminate\Support\Facades\Cache::put($cacheKey, (int) $match->id, now()->addHours(12));
+
+        return response()->json([
+            'success' => true,
+            'cam' => $camChannel,
+            'focused_match_id' => (int) $match->id,
+            'message' => "Mesa enfocada en Cámara {$camChannel}."
+        ]);
+    }
+
+    public function getCameraState(Request $request, $eventId)
+    {
+        $event = Event::findOrFail($eventId);
+        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with((string) $event->name, 'Duelo Express:');
+        $currentRound = (int) (TournamentMatch::where('event_id', $eventId)->max('round') ?? 0);
+        $camChannel = max(1, min(6, (int) $request->query('cam', 1)));
+
+        $cacheKey = "sbbl_camera_focus_{$eventId}_cam_{$camChannel}";
+        $focusedMatchId = \Illuminate\Support\Facades\Cache::get($cacheKey);
+
+        $match = null;
+        if ($focusedMatchId) {
+            $match = TournamentMatch::with(['player1:id,name', 'player2:id,name', 'team1:id,name', 'team2:id,name'])
+                ->where('event_id', $eventId)
+                ->find($focusedMatchId);
+        }
+
+        // Fallback inteligente solo en Cámara 1: si no hay foco manual y hay una partida activa/bloqueada, enfocarla
+        if (!$match && $camChannel === 1) {
+            $activeQuery = TournamentMatch::with(['player1:id,name', 'player2:id,name', 'team1:id,name', 'team2:id,name'])
+                ->where('event_id', $eventId)
+                ->where('status', '!=', 'completed');
+
+            $lockedActive = (clone $activeQuery)->whereNotNull('locked_by')->orderByDesc('updated_at')->first();
+            if ($lockedActive) {
+                $match = $lockedActive;
+            } elseif ((clone $activeQuery)->count() === 1) {
+                $match = $activeQuery->first();
+            }
+        }
+
+        $focusedData = null;
+        if ($match) {
+            $isTeamMatch = $match->team1_id !== null || $match->team2_id !== null || $isTeamEvent;
+            $lastBattle = \App\Models\MatchBattle::where('tournament_match_id', $match->id)
+                ->orderByDesc('id')
+                ->first(['id', 'finish_type', 'winner_id', 'created_at']);
+
+            $focusedData = [
+                'id' => (int) $match->id,
+                'match_number' => $match->match_number ?: $match->id,
+                'round' => (int) ($match->round ?: $currentRound),
+                'is_team_match' => $isTeamMatch,
+                'p1_name' => $isTeamMatch ? ($match->team1->name ?? 'Equipo 1') : ($match->player1->name ?? 'Jugador 1'),
+                'p2_name' => $isTeamMatch ? ($match->team2->name ?? 'Equipo 2') : ($match->player2->name ?? 'Jugador 2'),
+                'p1_score' => (int) ($match->player1_score ?? 0),
+                'p2_score' => (int) ($match->player2_score ?? 0),
+                'status' => $match->status,
+                'last_battle' => $lastBattle ? [
+                    'id' => (int) $lastBattle->id,
+                    'finish_type' => $lastBattle->finish_type,
+                ] : null,
+            ];
+        }
+
+        return response()->json([
+            'event_id' => (int) $event->id,
+            'event_name' => $event->name,
+            'is_team_event' => $isTeamEvent,
+            'current_round' => $currentRound,
+            'focused_match_id' => $focusedData ? $focusedData['id'] : null,
+            'focused_match' => $focusedData,
+        ]);
     }
 
     private function getLockedSwissTopCut(Event $event): ?array

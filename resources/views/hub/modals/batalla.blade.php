@@ -2,7 +2,7 @@
 <div id="batallaModal" class="fixed inset-0 bg-[#05070e] z-[95] hidden flex-col select-none">
 
     <!-- CABECERA SUPERIOR BLINDADA -->
-    <div class="bg-gray-900 border-b border-gray-800 px-3 py-2 flex justify-between items-center shadow-lg relative z-[100] shrink-0">
+    <div class="batalla-header bg-gray-900 border-b border-gray-800 px-3 py-2 flex justify-between items-center shadow-lg relative z-[100] shrink-0">
         <div class="flex items-center gap-2 pointer-events-none">
             <span class="bg-yellow-500/10 border border-yellow-500/40 text-yellow-400 px-2 py-0.5 rounded-md text-[11px] font-black font-mono">
                 <i class="fas fa-gavel"></i> ARBITRAJE
@@ -11,6 +11,10 @@
         </div>
 
         <div class="flex items-center gap-1.5 relative z-[100]">
+            <button type="button" id="btnBatallaCamToggle" onclick="HubCamera.toggleBatallaStrip()" class="min-h-[36px] min-w-[38px] bg-gray-800 hover:bg-gray-700 text-rose-400 border border-rose-500/50 px-2 py-1.5 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all active:scale-95 shadow-md cursor-pointer pointer-events-auto" title="Cámara / Grabación / VAR">
+                <i class="fas fa-video"></i>
+                <span id="batallaCamBtnDot" class="hidden w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+            </button>
             <button type="button" id="top_btn_lados" onclick="alternarLadosBatalla()" class="min-h-[36px] bg-gray-800 hover:bg-gray-700 active:bg-cyan-900 text-cyan-400 border border-cyan-700/70 px-2.5 py-1.5 rounded-xl text-[10px] font-black tracking-widest uppercase flex items-center gap-1 shadow-md active:scale-95 transition-all cursor-pointer pointer-events-auto">
                 <i class="fas fa-exchange-alt"></i> LADOS
             </button>
@@ -23,8 +27,50 @@
         </div>
     </div>
 
-    <!-- ZONA DE JUGADORES, MARCADOR Y "NO PRESENTADO" -->
-    <div id="batallaPlayersHeader" class="flex justify-between items-stretch px-3 py-2.5 gap-2 bg-gray-950 border-b border-gray-800/80 shadow-inner shrink-0 relative z-20">
+    <!-- CUERPO PRINCIPAL (Vertical en móvil normal / 2 columnas en móvil horizontal) -->
+    <div class="batalla-body flex-1 flex flex-col min-h-0 overflow-hidden relative">
+        <div id="batallaLeftPane" class="shrink-0 flex flex-col no-scrollbar">
+            <!-- BARRA COMPACTA DE CÁMARA / REC / VAR (No invade los botones de puntuación en vertical) -->
+            <div id="batallaCameraStrip" class="hidden bg-gray-950 border-b border-gray-800 px-2.5 py-1.5 shrink-0 space-y-1.5">
+                <div class="flex items-center justify-between gap-1.5">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span id="batallaCamBadge" class="text-[9px] font-mono font-black px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700 uppercase shrink-0">CAM OFF</span>
+                        <span id="batallaCamTimer" class="text-[11px] font-mono font-black text-red-400 hidden shrink-0">00:00</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" id="btnBatallaRec" onclick="HubCamera.toggleBatallaRecording()" class="bg-red-700 hover:bg-red-600 text-white border border-red-500 px-2 py-1 rounded-lg text-[10px] font-mono font-black uppercase flex items-center gap-1">
+                            <i class="fas fa-circle text-[7px]"></i> <span>REC</span>
+                        </button>
+                        <button type="button" onclick="HubCamera.openVarModal()" class="bg-amber-950/80 hover:bg-amber-800/80 text-amber-300 border border-amber-500/50 px-2 py-1 rounded-lg text-[10px] font-mono font-black">
+                            <i class="fas fa-film"></i> VAR
+                        </button>
+                        <button type="button" onclick="HubCamera.toggleBatallaPreview()" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-gray-700 px-2 py-1 rounded-lg text-[10px] font-mono font-bold" title="Ver/ocultar mini-visor">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                        <div class="flex items-center bg-indigo-950/80 border border-indigo-500/50 rounded-lg overflow-hidden">
+                            <select id="batallaCamTargetSelect" class="bg-transparent text-indigo-200 text-[10px] font-mono font-bold px-1 py-1 outline-none cursor-pointer" title="Elegir qué móvil de cámara enfocar">
+                                <option value="1" class="bg-gray-900">C1</option>
+                                <option value="2" class="bg-gray-900">C2</option>
+                                <option value="3" class="bg-gray-900">C3</option>
+                                <option value="4" class="bg-gray-900">C4</option>
+                            </select>
+                            <button type="button" onclick="enfocarPartidaEnCamara()" class="hover:bg-indigo-900 text-indigo-300 px-2 py-1 text-[10px] font-mono font-bold border-l border-indigo-500/40" title="Enviar esta mesa a la cámara seleccionada">
+                                <i class="fas fa-crosshairs"></i>
+                            </button>
+                        </div>
+                        <button type="button" onclick="HubCamera.openFramingModal()" class="bg-gray-800 hover:bg-gray-700 text-gray-300 border border-gray-700 px-2 py-1 rounded-lg text-[10px] font-mono font-bold" title="Encuadre y ajustes">
+                            <i class="fas fa-sliders-h"></i>
+                        </button>
+                    </div>
+                </div>
+                <!-- Mini-visor plegable (oculto por defecto en vertical para no quitar espacio a los puntos) -->
+                <div id="batallaCamPreviewBox" class="hidden relative bg-black rounded-lg overflow-hidden border border-gray-800 aspect-video max-h-36 mx-auto">
+                    <video id="batallaCamPreview" playsinline autoplay muted class="w-full h-full object-cover"></video>
+                </div>
+            </div>
+
+            <!-- ZONA DE JUGADORES, MARCADOR Y "NO PRESENTADO" -->
+            <div id="batallaPlayersHeader" class="flex justify-between items-stretch px-3 py-2.5 gap-2 bg-gray-950 border-b border-gray-800/80 shadow-inner shrink-0 relative z-20">
         <!-- Jugador 1 -->
         <div class="flex-1 bg-gradient-to-b from-gray-900 to-gray-900/60 border-t-4 border-cyan-500 rounded-xl p-2 text-center flex flex-col justify-between relative overflow-hidden shadow-md">
             <div class="flex justify-between items-center w-full z-20 mb-1">
@@ -70,17 +116,20 @@
     </div>
 
     <!-- Cinta de Historial de Lanzamientos (Bitácora en vivo) -->
-    <div id="batalla_history_bar" class="bg-gray-900/90 border-b border-gray-800 px-3 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0 min-h-[30px] relative z-20">
-        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <span class="text-[9px] font-bold text-gray-500 uppercase tracking-widest shrink-0"><i class="fas fa-history mr-1"></i> LOG:</span>
-            <div id="batalla_history_pills" class="flex items-center gap-1.5 text-[10px] font-mono">
-                <span class="text-gray-600 italic text-[10px]">Esperando primer lanzamiento...</span>
+            <div id="batalla_history_bar" class="bg-gray-900/90 border-b border-gray-800 px-3 py-1 flex items-center justify-between gap-2 overflow-x-auto no-scrollbar shrink-0 min-h-[30px] relative z-20">
+                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <span class="text-[9px] font-bold text-gray-500 uppercase tracking-widest shrink-0"><i class="fas fa-history mr-1"></i> LOG:</span>
+                    <div id="batalla_history_pills" class="flex items-center gap-1.5 text-[10px] font-mono">
+                        <span class="text-gray-600 italic text-[10px]">Esperando primer lanzamiento...</span>
+                    </div>
+                </div>
             </div>
         </div>
-    </div>
 
-    <!-- Contenedor Principal Compactado -->
-    <div id="batallaScrollContainer" class="flex-1 overflow-y-auto px-3 py-2.5 space-y-3 scroll-smooth relative z-10">
+        <!-- Columna Derecha (Controles de puntuación y botón fijo) -->
+        <div id="batallaRightPane" class="flex-1 flex flex-col min-h-0 relative">
+            <!-- Contenedor Principal Compactado -->
+            <div id="batallaScrollContainer" class="flex-1 overflow-y-auto px-3 py-2.5 space-y-3 scroll-smooth relative z-10">
 
         <!-- MODO MARCADOR MANUAL (PLEGABLE) -->
         <div class="bg-gray-900/80 border border-gray-800 rounded-xl overflow-hidden">
@@ -165,10 +214,12 @@
         <div class="h-14"></div>
     </div>
 
-    <!-- Botón Fijo Inferior -->
-    <div class="bg-gray-900/95 backdrop-blur-md border-t border-gray-800 p-2.5 absolute bottom-0 w-full z-30">
-        <button type="button" id="btn_guardar_batalla" onclick="guardarBatalla()" class="w-full bg-gray-800 text-gray-500 font-black py-3 rounded-xl text-xs sm:text-sm tracking-widest uppercase transition-all shadow-lg pointer-events-none">
-            SELECCIONA BEYS Y RESULTADO
-        </button>
+            <!-- Botón Fijo Inferior -->
+            <div class="bg-gray-900/95 backdrop-blur-md border-t border-gray-800 p-2.5 absolute bottom-0 w-full z-30">
+                <button type="button" id="btn_guardar_batalla" onclick="guardarBatalla()" class="w-full bg-gray-800 text-gray-500 font-black py-3 rounded-xl text-xs sm:text-sm tracking-widest uppercase transition-all shadow-lg pointer-events-none">
+                    SELECCIONA BEYS Y RESULTADO
+                </button>
+            </div>
+        </div>
     </div>
 </div>

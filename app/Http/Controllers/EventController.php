@@ -363,6 +363,7 @@ class EventController extends Controller
     public function updatePuestos(Request $request, $id)
     {
         $event = Event::findOrFail($id);
+        $this->authorize('updatePuestos', $event);
 
         // Comprobamos si el torneo tiene cuadro generado desde nuestro motor
         $hasEngineBracket = \App\Models\TournamentMatch::where('event_id', $event->id)
@@ -388,7 +389,9 @@ class EventController extends Controller
             $event->challonge = route('torneo.bracket', $event->id);
         }
 
-        $event->status = 'PENDING';
+        if (!$event->isLocked()) {
+            $event->status = 'PENDING';
+        }
         $event->save();
 
         DB::transaction(function () use ($request, $id, $event) {
@@ -408,6 +411,10 @@ class EventController extends Controller
     {
         return DB::transaction(function () use ($request, $id, $mode) {
             $evento = Event::where('id', $id)->lockForUpdate()->firstOrFail();
+
+            if (!Auth::check() || !Auth::user()->can('validateScores', $evento)) {
+                abort(403, 'No tienes permisos para validar las puntuaciones de este evento.');
+            }
 
             if ($evento->status === 'CLOSED') {
                 return redirect()->back()->with('error', 'Este evento ya ha sido cerrado y sus puntuaciones ya fueron procesadas.');
@@ -505,12 +512,14 @@ class EventController extends Controller
 
     public function edit(Event $event)
     {
+        $this->authorize('editEvent', $event);
         $regions = Region::all();
         return view('events.edit', compact('event', 'regions'));
     }
 
     public function update(Request $request, Event $event)
     {
+        $this->authorize('editEvent', $event);
         // 1. VALIDACIÓN (Asegúrate de incluir max:5120 para la imagen)
         $data = $request->validate([
             'name'              => 'required|min:6|max:255',
@@ -603,6 +612,7 @@ class EventController extends Controller
 
     public function destroy(Event $event)
     {
+        $this->authorize('deleteEvent', $event);
         $event->delete();
         return redirect()->action('App\Http\Controllers\EventController@index');
     }
@@ -729,6 +739,7 @@ class EventController extends Controller
 
     public function addAssist(Request $request, Event $event)
     {
+        $this->authorize('manageArena', $event);
         $event->users()->syncWithoutDetaching([$request->participante_id]);
         return redirect()->back();
     }
@@ -756,8 +767,17 @@ class EventController extends Controller
     }
 
     // --- GESTIÓN DE RESULTADOS Y STATUS ---
-    public function actualizarStatus($id, $status)
+    public function actualizarStatus($id, $status = null)
     {
+        if ($status === null) {
+            $event = Event::findOrFail($id);
+            $this->authorize('changeStatus', $event);
+            $status = request()->input('status');
+            if (!$status) {
+                abort(422, 'Estado no especificado.');
+            }
+        }
+
         Event::where('id', $id)->update(['status' => $status]);
 
         \Log::info("Cambiando status del evento $id a: [" . $status . "]");
@@ -776,6 +796,9 @@ class EventController extends Controller
 
     public function estadoTorneo(Request $request, $id, $estado)
     {
+        $event = Event::findOrFail($id);
+        $this->authorize('changeStatus', $event);
+
         // 🔥 Añadimos 'comenzar' apuntando al estado 'LIVE'
         $statusMap = [
             'invalidar' => 'INVALID',
@@ -1000,6 +1023,7 @@ private function sendResponse($type, $message, $request, $code = 200)
 
     public function updateVideo(Request $request, Event $event)
     {
+        $this->authorize('editEvent', $event);
         $request->validate(['iframe' => 'required|url', 'challonge' => 'required|url']);
         $event->update(['iframe' => $request->iframe, 'challonge' => $request->challonge]);
         return redirect()->back()->with('success', 'Datos añadidos correctamente.');
@@ -1432,8 +1456,11 @@ private function sendResponse($type, $message, $request, $code = 200)
 
     public function updateAPI(Request $request, Event $event)
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'juez', 'arbitro', 'revisor']) && $event->created_by !== Auth::id()) {
-            return response()->json(['success' => false, 'message' => 'Acceso denegado'], 403);
+        if (!Auth::check() || !Auth::user()->can('editEvent', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede editarlo.'
+                : 'Acceso denegado';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         $data = $request->validate([
@@ -1504,8 +1531,11 @@ private function sendResponse($type, $message, $request, $code = 200)
 
     public function destroyAPI(Event $event)
     {
-        if (!Auth::user()->hasAnyRole(['admin', 'juez'])) {
-            return response()->json(['success' => false, 'message' => 'Acceso denegado'], 403);
+        if (!Auth::check() || !Auth::user()->can('deleteEvent', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede eliminarlo.'
+                : 'Acceso denegado';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         $event->delete();

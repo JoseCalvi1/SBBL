@@ -18,4 +18,5 @@ mix.js('resources/js/app.js', 'public/js')
     })
     .sass('resources/sass/app.scss', 'public/css')
     .copy('resources/js/hub.js', 'public/js/hub.js')
+    .copy('resources/js/hub-camera.js', 'public/js/hub-camera.js')
     .copy('resources/js/stats.js', 'public/js/stats.js');

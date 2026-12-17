@@ -51,6 +51,50 @@
         
         .rank-tab { border-bottom: 2px solid transparent; color: #6b7280; transition: all 0.2s; }
         .rank-tab.active { border-bottom-color: #eab308; color: #eab308; font-weight: bold; }
+
+        /* Adaptación específica para móvil en horizontal (landscape) sin afectar escritorio */
+        @media (orientation: landscape) and (max-height: 540px) {
+            #arbitrajeModal .arbitraje-panel {
+                width: 96vw !important;
+                max-width: 920px !important;
+                height: 96vh !important;
+                border-radius: 0.75rem !important;
+            }
+            #arbitrajeModal .arbitraje-header {
+                padding: 0.5rem 0.75rem !important;
+            }
+            #arbitrajeModal #arbitrajeFooter {
+                padding: 0.5rem 0.75rem !important;
+            }
+            #batallaModal .batalla-header {
+                padding: 0.35rem 0.75rem !important;
+            }
+            #batallaModal .batalla-body {
+                flex-direction: row !important;
+            }
+            #batallaModal #batallaLeftPane {
+                width: 44%;
+                height: 100%;
+                overflow-y: auto;
+                border-right: 1px solid #1f2937;
+                justify-content: flex-start;
+            }
+            #batallaModal #batallaRightPane {
+                width: 56%;
+                height: 100%;
+            }
+            #batallaModal #batallaPlayersHeader {
+                padding: 0.45rem 0.5rem !important;
+                gap: 0.35rem !important;
+            }
+            #batallaModal #batalla_score_p1,
+            #batallaModal #batalla_score_p2 {
+                font-size: 1.75rem !important;
+            }
+            #batallaModal #batallaScrollContainer {
+                padding: 0.5rem 0.65rem !important;
+            }
+        }
     </style>
 
     <!-- GOOGLE ANALYTICS 4 (SBBL HUB + DIFERENCIACIÓN PWA/WEB) -->
@@ -341,6 +385,7 @@
     @include('hub.modals.topcut')
     @include('hub.modals.meta_stats')
     @include('hub.modals.event_manager')
+    @include('hub.modals.camera_var')
 
     @include('hub.scripts')
 

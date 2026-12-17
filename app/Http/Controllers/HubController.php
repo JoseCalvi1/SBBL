@@ -27,10 +27,6 @@ class HubController extends Controller
         $userId = Auth::id();
         $user = Auth::user();
 
-        $isAdmin = $user ? $user->hasRole('admin') : false;
-        $isJuez = $user ? $user->hasRole('juez') : false;
-        $isRevisor = $user ? $user->hasRole('revisor') : false;
-
         $query = Event::with(['region', 'users', 'judges.profile', 'judges.roles']);
         $query->whereDate('date', '>=', config('sbbl.season_start'));
 
@@ -75,7 +71,7 @@ class HubController extends Controller
 
         $torneos = $query->get();
 
-        $torneos->map(function ($torneo) use ($userId, $isAdmin, $isJuez, $isRevisor) {
+        $torneos->map(function ($torneo) use ($userId, $user) {
             $torneo->is_inscribed = $torneo->users->contains('id', $userId);
             $torneo->total_inscritos = $torneo->users->count();
             $torneo->is_qualifier = $torneo->isQualifier();
@@ -112,27 +108,13 @@ class HubController extends Controller
             });
 
             $torneo->is_judge_assigned = $torneo->judges->contains('id', $userId);
-            $isTeamEvent = in_array($torneo->beys, ['equipos', 'crew_battle']) || str_starts_with($torneo->name, 'Duelo Express:');
+            $torneo->is_locked = $torneo->isLocked();
 
-            // 1. Auto-apuntarse como Staff: Admin, Juez y Revisor pueden apuntarse a TODOS los torneos
-            $torneo->can_be_staff = ($isAdmin || $isJuez || $isRevisor);
-
-            // 2. Iniciar y Arbitrar la Arena:
-            $canArbitrate = false;
-            if ($isAdmin || $isJuez || $isRevisor) {
-                // Admin, Jueces y Revisores pueden iniciar y arbitrar cualquier torneo
-                $canArbitrate = true;
-            } elseif ($torneo->is_judge_assigned) {
-                // Cualquier ayudante asignado específicamente a este torneo puede arbitrarlo
-                $canArbitrate = true;
-            } elseif (!$isTeamEvent && $torneo->created_by == $userId) {
-                // El creador del evento puede gestionar su propio torneo (salvo duelos de equipos)
-                $canArbitrate = true;
-            }
-            $torneo->can_arbitrate = $canArbitrate;
-
-            // 3. Añadir ayudantes manuales al torneo: Staff oficial siempre, y el Creador en su propio torneo (salvo equipos)
-            $torneo->can_manage_helpers = ($isAdmin || $isJuez || $isRevisor) || (!$isTeamEvent && $torneo->created_by == $userId);
+            // Permisos centralizados en EventPolicy (bloquea edición en COMPLETED/CLOSED/INVALID salvo admin)
+            $torneo->can_be_staff = $user ? $user->can('toggleSelfStaff', $torneo) : false;
+            $torneo->can_arbitrate = $user ? $user->can('manageArena', $torneo) : false;
+            $torneo->can_manage_helpers = $user ? $user->can('manageStaff', $torneo) : false;
+            $torneo->can_edit_event = $user ? $user->can('editEvent', $torneo) : false;
 
             $limite = 9999;
             if ($torneo->has_stadium_limit || !empty($torneo->max_players)) {
@@ -178,21 +160,20 @@ class HubController extends Controller
         $userId = $authUser->id;
 
         // Comprobamos si un miembro del Staff o Creador está editando el deck de otro jugador
-        $isEditingOther = false;
-        if ($request->filled('target_user_id') && (int) $request->input('target_user_id') !== (int) $authUser->id) {
-            $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with($event->name, 'Duelo Express:');
-            $isAssignedStaff = $event->judges()->where('user_id', $authUser->id)->exists();
-
-            $canEditOthers = $authUser->hasAnyRole(['admin', 'juez', 'arbitro', 'revisor'])
-                || $isAssignedStaff
-                || (!$isTeamEvent && $event->created_by == $authUser->id);
-
-            if (!$canEditOthers) {
-                return response()->json(['success' => false, 'message' => '⛔ No tienes permisos para editar el deck de otro jugador.'], 403);
-            }
-
+        $isEditingOther = $request->filled('target_user_id') && (int) $request->input('target_user_id') !== (int) $authUser->id;
+        if ($isEditingOther) {
             $userId = (int) $request->input('target_user_id');
-            $isEditingOther = true;
+        }
+
+        if (!$authUser->can('editDeck', [$event, (int) $userId])) {
+            if ($event->isLocked()) {
+                $msg = '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede editar los decks.';
+            } elseif ($isEditingOther) {
+                $msg = '⛔ No tienes permisos para editar el deck de otro jugador.';
+            } else {
+                $msg = '⛔ El torneo ya está en curso o finalizado. No puedes modificar tu deck.';
+            }
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         $date = Carbon::parse($event->date);
@@ -300,20 +281,16 @@ class HubController extends Controller
     {
         $event = Event::findOrFail($eventId);
         $user = Auth::user();
-        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with($event->name, 'Duelo Express:');
-        $isAssigned = $event->judges()->where('user_id', $user->id)->exists();
 
-        $canStart = false;
-        if ($user->hasAnyRole(['admin', 'juez', 'arbitro', 'revisor'])) {
-            $canStart = true;
-        } elseif ($isAssigned) {
-            $canStart = true;
-        } elseif (!$isTeamEvent && $event->created_by == $user->id) {
-            $canStart = true;
+        if (!$user || !$user->can('startTournament', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede reabrirlo.'
+                : '⛔ No tienes permisos para iniciar este torneo.';
+            return response()->json(['message' => $msg], 403);
         }
 
-        if (!$canStart) {
-            return response()->json(['message' => '⛔ No tienes permisos para iniciar este torneo.'], 403);
+        if (strtoupper((string) $event->status) !== 'OPEN' && !$user->hasRole('admin')) {
+            return response()->json(['message' => '⚠️ Solo se pueden iniciar torneos en estado OPEN.'], 409);
         }
 
         $event->status = 'LIVE';
@@ -625,13 +602,17 @@ class HubController extends Controller
 
     public function toggleJudge($eventId)
     {
-        // Añadido 'revisor' a los permisos permitidos
-        if (!Auth::user()->hasAnyRole(['admin', 'juez', 'revisor'])) {
-            return response()->json(['success' => false, 'message' => 'No tienes permisos de Staff.'], 403);
+        $event = Event::findOrFail($eventId);
+        $user = Auth::user();
+
+        if (!$user || !$user->can('toggleSelfStaff', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede modificar el Staff.'
+                : 'No tienes permisos de Staff.';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
-        $event = Event::findOrFail($eventId);
-        $userId = Auth::id();
+        $userId = $user->id;
 
         if ($event->judges()->where('user_id', $userId)->exists()) {
             $event->judges()->detach($userId);
@@ -683,11 +664,12 @@ class HubController extends Controller
     {
         $event = Event::findOrFail($eventId);
         $user = Auth::user();
-        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with($event->name, 'Duelo Express:');
 
-        $canManageStaff = $user->hasAnyRole(['admin', 'juez']) || (!$isTeamEvent && $event->created_by == $user->id);
-        if (!$canManageStaff) {
-            return response()->json(['success' => false, 'message' => '⛔ Solo los Jueces o el creador del evento pueden añadir ayudantes.'], 403);
+        if (!$user || !$user->can('manageStaff', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede gestionar el Staff.'
+                : '⛔ Solo los Jueces o el creador del evento pueden añadir ayudantes.';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         $helperId = $request->input('user_id');
@@ -704,11 +686,12 @@ class HubController extends Controller
     {
         $event = Event::findOrFail($eventId);
         $user = Auth::user();
-        $isTeamEvent = in_array($event->beys, ['equipos', 'crew_battle']) || str_starts_with($event->name, 'Duelo Express:');
 
-        $canManageStaff = $user->hasAnyRole(['admin', 'juez']) || (!$isTeamEvent && $event->created_by == $user->id);
-        if (!$canManageStaff) {
-            return response()->json(['success' => false, 'message' => '⛔ No tienes permisos para gestionar el Staff de este torneo.'], 403);
+        if (!$user || !$user->can('manageStaff', $event)) {
+            $msg = $event->isLocked()
+                ? '⛔ Este torneo está cerrado/finalizado. Solo un administrador puede gestionar el Staff.'
+                : '⛔ No tienes permisos para gestionar el Staff de este torneo.';
+            return response()->json(['success' => false, 'message' => $msg], 403);
         }
 
         // Un creador normal no puede expulsar a un Juez Oficial o Admin

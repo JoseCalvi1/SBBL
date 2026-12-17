@@ -9,8 +9,9 @@
   - `sbbl.es/beyblade-nacional-españa` y `sbbl.es/nacional/ranking`: páginas y ranking nacional.
 - **Blog y Multimedia:** `/blog`, `/blog/{custom_url}`, creación/edición de artículos (`ArticleController`); subida de vídeos (`VideoController`) y chat por evento (`/chat/messages/{eventId}`).
 
-## 2. Eventos, Torneos y Meta (`EventController`, `TournamentResultController`)
+## 2. Eventos, Torneos y Meta (`EventController`, `TournamentResultController`, `EventPolicy`)
 - **CRUD y Gestión de Eventos:** `/events/*`, asistencia (`assist`, `addAssist`, `noassist`), cambios de estado (`estadoTorneo`, `actualizarStatus`), actualización de puestos/puntuaciones (`updatePuestos`, `actualizarPuntuaciones`), pagos de inscripción vía PayPal (`/events/{event}/paypal/order` y `capture`), reseñas de evento y de árbitros (`EventReview`, `EventJudgeReview`).
+- **Autorización y Cierre (`EventPolicy`):** Todas las rutas de mutación de eventos y resultados en `routes/public.php` están protegidas por middleware `auth` y validadas con `EventPolicy`. En estados finales (`COMPLETED`, `CLOSED`, `INVALID`), **solo `admin`** puede editar/eliminar el evento, modificar puestos, cambiar estados o alterar decks; `actualizarPuntuaciones` requiere `validateScores` (`admin`/`juez` antes de `CLOSED`).
 - **Resultados y BeyLab Web:**
   - Registro de decks de torneo (`/event/{eventId}/results`) y duelos (`/versus/{versusId}/results`).
   - Vistas de estadísticas: `/beyblade-database/beyblade-stats`, `/beyblade-database/stats`, `/beyblade-database/separate-stats`, `/beyblade-database/rankingstats`.

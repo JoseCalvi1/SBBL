@@ -47,6 +47,19 @@ class Event extends Model
         'date' => 'datetime',             // Permite usar ->format('d/m/Y') en la vista
     ];
 
+    public const LOCKED_STATUSES = ['COMPLETED', 'CLOSED', 'INVALID'];
+
+    public function isLocked(): bool
+    {
+        return in_array(strtoupper((string) $this->status), self::LOCKED_STATUSES, true);
+    }
+
+    public function isTeamEvent(): bool
+    {
+        return in_array($this->beys, ['equipos', 'crew_battle'], true)
+            || str_starts_with((string) $this->name, 'Duelo Express:');
+    }
+
     public function isQualifier(): bool
     {
         return $this->beys === 'clasificatorio';

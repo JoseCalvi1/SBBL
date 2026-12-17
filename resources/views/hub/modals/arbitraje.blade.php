@@ -1,8 +1,8 @@
 <div id="arbitrajeModal" class="modal-overlay fixed inset-0 z-[70] items-end sm:items-center justify-center p-0 sm:p-4">
-    <div class="bg-gray-900 w-full sm:w-[540px] h-[96vh] sm:h-[88vh] rounded-t-2xl sm:rounded-2xl flex flex-col border border-gray-700 shadow-[0_0_30px_rgba(0,0,0,0.95)] overflow-hidden">
+    <div class="arbitraje-panel bg-gray-900 w-full sm:w-[540px] h-[96vh] sm:h-[88vh] rounded-t-2xl sm:rounded-2xl flex flex-col border border-gray-700 shadow-[0_0_30px_rgba(0,0,0,0.95)] overflow-hidden">
 
         <!-- Cabecera del Panel -->
-        <div class="p-3.5 sm:p-4 border-b border-gray-800 flex justify-between items-center bg-gray-950 rounded-t-2xl shrink-0">
+        <div class="arbitraje-header p-3.5 sm:p-4 border-b border-gray-800 flex justify-between items-center bg-gray-950 rounded-t-2xl shrink-0">
             <div class="truncate pr-2">
                 <div class="flex items-center gap-2">
                     <span class="flex h-2 w-2 relative">
@@ -22,12 +22,45 @@
                 <button type="button" onclick="abrirModoTvEstadio()" class="bg-gray-800 hover:bg-gray-700 active:scale-95 text-cyan-400 border border-cyan-500/40 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all" title="Abrir Modo Pantalla de Estadio (TV)">
                     <i class="fas fa-tv"></i>
                 </button>
+                <!-- Botón Cámara / Grabación / VAR -->
+                <button type="button" id="btnArenaCamToggle" onclick="HubCamera.toggleArenaBar()" class="bg-gray-800 hover:bg-gray-700 active:scale-95 text-rose-400 border border-rose-500/40 px-2.5 h-9 rounded-lg text-xs font-bold transition-all flex items-center gap-1" title="Cámara, Grabación y VAR">
+                    <i class="fas fa-video"></i>
+                    <span id="arenaCamBtnDot" class="hidden w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                </button>
                 <!-- Botón Refrescar Arena -->
                 <button onclick="refrescarVistaArenaActual()" title="Sincronizar Arena" class="bg-gray-800 hover:bg-gray-700 text-cyan-400 border border-gray-700 w-9 h-9 rounded-lg flex items-center justify-center transition-all active:scale-90">
                     <i class="fas fa-sync-alt text-xs"></i>
                 </button>
                 <!-- Botón Cerrar -->
                 <button onclick="cerrarPanelArbitraje()" class="text-gray-400 hover:text-white text-xl w-9 h-9 flex items-center justify-center rounded-lg bg-gray-800 hover:bg-red-900/60 border border-gray-700 transition-colors">&times;</button>
+            </div>
+        </div>
+
+        <!-- Barra de Cámara / Grabación del Torneo (Oculta por defecto hasta pulsar el botón de cámara) -->
+        <div id="arenaCameraBar" class="hidden px-3 py-2 bg-gray-900/95 border-b border-gray-800 shrink-0 space-y-1.5">
+            <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span id="arenaCamStatusBadge" class="text-[10px] font-mono font-black px-2 py-0.5 rounded bg-gray-800 text-gray-400 border border-gray-700 uppercase">CAM OFF</span>
+                    <span id="arenaCamTimer" class="text-xs font-mono font-black text-red-400 hidden">00:00</span>
+                    <span id="arenaCamModeHint" class="text-[10px] font-mono text-gray-400 truncate"></span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="btnArenaRecToggle" onclick="HubCamera.toggleTournamentRecording()" class="bg-red-700 hover:bg-red-600 text-white border border-red-500 px-2.5 py-1 rounded-lg text-[10px] font-mono font-black uppercase tracking-wider flex items-center gap-1">
+                        <i class="fas fa-circle text-[8px]"></i> <span>REC TORNEO</span>
+                    </button>
+                    <button type="button" id="btnArenaCutPart" onclick="HubCamera.cutTournamentSegmentNow()" class="hidden bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-cyan-500/40 px-2 py-1 rounded-lg text-[10px] font-mono font-bold" title="Guardar parte actual y seguir grabando">
+                        <i class="fas fa-cut"></i> PARTE
+                    </button>
+                    <button type="button" id="btnArenaVar" onclick="HubCamera.openVarModal()" class="bg-amber-950/70 hover:bg-amber-800/70 text-amber-300 border border-amber-500/50 px-2 py-1 rounded-lg text-[10px] font-mono font-black">
+                        <i class="fas fa-film mr-0.5"></i> VAR
+                    </button>
+                    <button type="button" onclick="HubCamera.openFramingModal()" class="bg-gray-800 hover:bg-gray-700 text-cyan-300 border border-gray-700 px-2 py-1 rounded-lg text-[10px] font-mono font-bold" title="Encuadre y ajustes de cámara">
+                        <i class="fas fa-sliders-h"></i>
+                    </button>
+                    <button type="button" onclick="abrirModoCamaraRemota()" class="bg-indigo-950/80 hover:bg-indigo-900 text-indigo-300 border border-indigo-500/50 px-2 py-1 rounded-lg text-[10px] font-mono font-bold" title="Abrir/Copiar enlace de Modo Cámara para 2º móvil en trípode">
+                        <i class="fas fa-mobile-alt mr-0.5"></i> 2º MÓVIL
+                    </button>
+                </div>
             </div>
         </div>
 

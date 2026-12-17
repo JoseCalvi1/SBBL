@@ -357,14 +357,16 @@
                     <a href="{{ route('events.show', $event->id) }}" class="btn btn-info btn-sm fw-bold w-100 text-dark">
                         <i class="fas fa-eye me-1"></i> Ver
                     </a>
-                    @if(Auth::user()->hasAnyRole(['admin', 'juez']))
+                    @can('editEvent', $event)
                         <a href="{{ route('events.edit', $event->id) }}" class="btn btn-outline-light btn-sm w-100">
                             <i class="fas fa-edit me-1"></i> Editar
                         </a>
+                    @endcan
+                    @can('deleteEvent', $event)
                         <div class="w-100">
                             <event-delete event-id="{{ $event->id }}"></event-delete>
                         </div>
-                    @endif
+                    @endcan
                 </div>
 
             </div>

@@ -10,6 +10,47 @@
     let currentRoundMatchesCache = [];
     let currentMatchFilter = 'all';
 
+    // --- GESTOR DE SCREEN WAKE LOCK (EVITA QUE SE APAGUE LA PANTALLA EN ARBITRAJE/CÁMARA) ---
+    let hubWakeLockSentinel = null;
+    const hubWakeLockReasons = new Set();
+
+    async function syncHubWakeLock() {
+        if (!('wakeLock' in navigator)) return;
+        try {
+            if (hubWakeLockReasons.size > 0 && document.visibilityState === 'visible') {
+                if (!hubWakeLockSentinel) {
+                    hubWakeLockSentinel = await navigator.wakeLock.request('screen');
+                    hubWakeLockSentinel.addEventListener('release', () => {
+                        hubWakeLockSentinel = null;
+                    });
+                }
+            } else if (hubWakeLockReasons.size === 0 && hubWakeLockSentinel) {
+                const sentinel = hubWakeLockSentinel;
+                hubWakeLockSentinel = null;
+                await sentinel.release();
+            }
+        } catch (err) {
+            // Fallo silencioso en navegadores o contextos sin permiso Wake Lock
+            console.debug('WakeLock:', err && err.message ? err.message : err);
+        }
+    }
+
+    function acquireHubWakeLock(reason) {
+        hubWakeLockReasons.add(reason);
+        syncHubWakeLock();
+    }
+
+    function releaseHubWakeLock(reason) {
+        hubWakeLockReasons.delete(reason);
+        syncHubWakeLock();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && hubWakeLockReasons.size > 0) {
+            syncHubWakeLock();
+        }
+    });
+
     // --- GENERADOR DE BANDERA / IDENTIFICADOR POR REGIÓN ---
     function obtenerEstiloRegion(regionName) {
         if (!regionName) return { flag: 'linear-gradient(180deg, #ef4444 25%, #facc15 25%, #facc15 75%, #ef4444 75%)', border: 'border-gray-600', text: 'text-gray-300', bg: 'bg-gray-900/90' };
@@ -1257,11 +1298,15 @@
         if (paypalBtns) paypalBtns.innerHTML = '';
         if (paypalMsg) paypalMsg.innerHTML = '';
 
-        if ((status === 'LIVE' || status === 'COMPLETED') && !targetUserId) {
+        const isFinalLocked = ['COMPLETED', 'CLOSED', 'INVALID'].includes(status);
+        const isDeckBlockedForSelf = ['LIVE', 'PENDING', 'REVIEW', 'COMPLETED', 'CLOSED', 'INVALID'].includes(status) && !targetUserId;
+
+        if (isDeckBlockedForSelf) {
             formElements.forEach(el => { if (el.tomselect) el.tomselect.disable(); else el.disabled = true; });
             btnSubmit.style.display = 'none';
             if (warning) {
-                warning.innerHTML = '<span class="text-red-400 font-bold uppercase tracking-widest"><i class="fas fa-lock mr-2"></i> TORNEO EN CURSO. DECK BLOQUEADO.</span>';
+                const lockText = isFinalLocked ? 'TORNEO CERRADO / FINALIZADO. DECK BLOQUEADO.' : 'TORNEO EN CURSO. DECK BLOQUEADO.';
+                warning.innerHTML = `<span class="text-red-400 font-bold uppercase tracking-widest"><i class="fas fa-lock mr-2"></i> ${lockText}</span>`;
                 warning.classList.remove('hidden');
             }
         } else if (requiresHubPayment) {
@@ -1536,6 +1581,7 @@
 
         modal.classList.add('active');
         document.body.style.overflow = 'hidden';
+        acquireHubWakeLock('arbitraje');
 
         let url = `/api/torneos/${eventId}/arena`;
         if (round !== null) url += `?round=${round}`;
@@ -1550,6 +1596,15 @@
             currentGroupMinPlayers = data.swiss_group_min_players || 0;
             currentActivePlayersCount = data.active_players_count || 0;
             document.getElementById('arbitraje_event_name').innerText = data.event_name;
+
+            if (window.HubCamera) {
+                window.HubCamera.onArenaOpened({
+                    eventId: eventId,
+                    eventName: data.event_name,
+                    isTeamEvent: Boolean(data.is_team_event),
+                    round: data.current_round
+                });
+            }
 
             const swissGroupsBox = document.getElementById('swissGroupsSelectorBox');
 
@@ -1881,6 +1936,7 @@
 
         modal.classList.add('active');
         document.body.style.overflow = 'hidden';
+        acquireHubWakeLock('arbitraje');
 
         let url = `/api/torneos/${eventId}/arena`;
         if (round !== null) url += `?round=${round}`;
@@ -1892,6 +1948,15 @@
             currentArenaRound = data.current_round;
             currentRoundMatchesCache = data.matches || [];
             document.getElementById('arbitraje_event_name').innerText = data.event_name;
+
+            if (window.HubCamera) {
+                window.HubCamera.onArenaOpened({
+                    eventId: eventId,
+                    eventName: data.event_name,
+                    isTeamEvent: Boolean(data.is_team_event),
+                    round: data.current_round
+                });
+            }
 
             if (data.max_round === 0) {
                 container.innerHTML = `
@@ -1932,6 +1997,7 @@
 
     function cerrarPanelArbitraje() {
         triggerHaptic('light');
+        releaseHubWakeLock('arbitraje');
         document.getElementById('arbitrajeModal').classList.remove('active');
         document.body.style.overflow = 'auto';
     }
@@ -2094,6 +2160,7 @@
         }
 
         triggerHaptic('medium');
+        acquireHubWakeLock('batalla');
         const modal = document.getElementById('batallaModal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
@@ -2125,6 +2192,18 @@
             document.getElementById('batalla_p2_name').innerText = n2;
             document.getElementById('btn_ganador_p1').innerText = `GANA ${n1.substring(0, 12).toUpperCase()}`;
             document.getElementById('btn_ganador_p2').innerText = `GANA ${n2.substring(0, 12).toUpperCase()}`;
+
+            if (window.HubCamera) {
+                window.HubCamera.onMatchOpened({
+                    matchId: matchId,
+                    isTeamMatch: Boolean(data.is_team_match),
+                    p1Name: n1,
+                    p2Name: n2,
+                    p1Score: Number(data.match.player1_score || 0),
+                    p2Score: Number(data.match.player2_score || 0),
+                    matchLabel: `Mesa #${data.match.match_number || data.match.id}: ${n1} vs ${n2}`
+                });
+            }
 
             // Etiquetas del bloque de marcador manual
             if (document.getElementById('manual_lbl_p1')) document.getElementById('manual_lbl_p1').innerText = n1;
@@ -2548,12 +2627,14 @@
 
     function cerrarBatalla() {
         triggerHaptic('light');
+        releaseHubWakeLock('batalla');
         const modal = document.getElementById('batallaModal');
         if (modal) {
             modal.classList.add('hidden');
             modal.classList.remove('flex');
         }
         unlockMatchOnServer(battleState.matchId);
+        if (window.HubCamera) window.HubCamera.onMatchClosed();
         refrescarVistaArenaActual();
     }
 
@@ -2588,7 +2669,17 @@
                     p2Score.classList.add('scale-125', 'text-white'); setTimeout(() => p2Score.classList.remove('scale-125', 'text-white'), 300);
                 }
 
+                if (window.HubCamera) {
+                    window.HubCamera.onBattleRecorded({
+                        p1Score: data.p1_score,
+                        p2Score: data.p2_score,
+                        finishType: battleState.finishType,
+                        matchCompleted: Boolean(data.match_completed)
+                    });
+                }
+
                 if (data.match_completed) {
+                    if (window.HubCamera) await window.HubCamera.onMatchCompleted();
                     mostrarToast("🏆 ¡PARTIDA FINALIZADA Y CUADRO ACTUALIZADO!");
                     setTimeout(() => cerrarBatalla(), 650);
                 } else {
@@ -3077,6 +3168,7 @@
             });
             const data = await res.json();
             if (data.success) {
+                if (window.HubCamera) window.HubCamera.onBattleUndone();
                 mostrarToast(data.message);
                 await abrirBatalla(battleState.matchId);
             } else mostrarToast(data.message || "No hay acciones para deshacer", true);
@@ -3098,6 +3190,7 @@
                 mostrarToast(data.message);
                 await abrirBatalla(battleState.matchId);
                 if (data.match_completed) {
+                    if (window.HubCamera) await window.HubCamera.onMatchCompleted();
                     setTimeout(() => cerrarBatalla(), 700);
                 }
             }
@@ -3256,6 +3349,7 @@
 
         modal.classList.add('active');
         document.body.style.overflow = 'hidden';
+        acquireHubWakeLock('arbitraje');
     }
 
     function toggleHubPaidFeeInput() {
@@ -3893,6 +3987,42 @@
     window.abrirModoTvEstadio = function() {
         if (!currentArenaEventId) return;
         window.open(`/torneos/${currentArenaEventId}/tv`, '_blank');
+    };
+
+    window.abrirModoCamaraRemota = function() {
+        if (!currentArenaEventId) return;
+        const camUrl = `${window.location.origin}/torneos/${currentArenaEventId}/camara`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(camUrl).catch(() => {});
+        }
+        mostrarToast('📹 Enlace de Modo Cámara copiado. Abriendo vista de trípode...');
+        window.open(camUrl, '_blank');
+    };
+
+    window.enfocarPartidaEnCamara = async function() {
+        if (!currentArenaEventId || !battleState.matchId) return;
+        triggerHaptic('light');
+        const camSel = document.getElementById('batallaCamTargetSelect');
+        const camChannel = camSel ? parseInt(camSel.value, 10) || 1 : 1;
+        try {
+            const res = await fetch(`/api/torneos/${currentArenaEventId}/camara/enfocar`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({ match_id: battleState.matchId, cam: camChannel })
+            });
+            const data = await res.json();
+            if (data.success) {
+                mostrarToast(`📹 Mesa enfocada en Cámara ${camChannel}.`);
+            } else {
+                mostrarToast(data.message || 'No se pudo enfocar la cámara.', true);
+            }
+        } catch (e) {
+            mostrarToast('Error de red al enfocar cámara.', true);
+        }
     };
 
     // Exportación global segura para todos los eventos del modal

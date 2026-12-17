@@ -19,4 +19,5 @@
 <script src="https://www.paypal.com/sdk/js?client-id={{ $hubPaypalClientId }}&currency={{ $hubPaypalCurrency }}"></script>
 @endif
 <script src="{{ asset('js/hub.js') }}?v={{ file_exists(public_path('js/hub.js')) ? filemtime(public_path('js/hub.js')) : '1' }}"></script>
+<script src="{{ asset('js/hub-camera.js') }}?v={{ file_exists(public_path('js/hub-camera.js')) ? filemtime(public_path('js/hub-camera.js')) : '1' }}"></script>
 <script src="{{ asset('js/community-race-hub.js') }}?v={{ file_exists(public_path('js/community-race-hub.js')) ? filemtime(public_path('js/community-race-hub.js')) : '1' }}"></script>

@@ -122,33 +122,36 @@ Route::get('/copa-3-to-1', [InicioController::class, 'copa3to1'])->name('inicio.
     | 2. EVENTOS, TORNEOS Y ESTADÍSTICAS DEL META
     |--------------------------------------------------------------------------
     */
-    Route::get('/events/create', [EventController::class, 'create'])->name('events.create');
-    Route::post('/events', [EventController::class, 'store'])->name('events.store');
+    Route::middleware('auth')->group(function () {
+        Route::get('/events/create', [EventController::class, 'create'])->name('events.create');
+        Route::post('/events', [EventController::class, 'store'])->name('events.store');
+        Route::get('/events/{event}/edit', [EventController::class, 'edit'])->name('events.edit');
+        Route::put('/events/{event}', [EventController::class, 'update'])->name('events.update');
+        Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
+
+        // Asistencia, Estados, Puntuaciones y Revisiones
+        Route::post('/events/{event}', [EventController::class, 'assist'])->name('events.assist');
+        Route::post('/events-add/{event}', [EventController::class, 'addAssist'])->name('events.addAssist');
+        Route::delete('/assist/{event}', [EventController::class, 'noassist'])->name('events.noassist');
+        Route::put('/events/{event}/{estado}/estado', [EventController::class, 'estadoTorneo'])->name('events.estado');
+        Route::put('/events/{event}/actualizar-status', [EventController::class, 'actualizarStatus'])->name('events.status');
+        Route::put('/events/{event}/update-video', [EventController::class, 'updateVideo'])->name('events.updateVideo');
+        Route::put('/events/{event}/updatePuestos', [EventController::class, 'updatePuestos'])->name('events.updatePuestos');
+        Route::put('/events/{event}/{mode}/actualizarPuntuaciones', [EventController::class, 'actualizarPuntuaciones'])->name('events.actualizarPuntuaciones');
+        Route::post('/events/{event}/paypal/order', [EventController::class, 'createEventPayPalOrder'])->name('events.paypal.order');
+        Route::post('/events/{event}/paypal/capture', [EventController::class, 'captureEventPayPalOrder'])->name('events.paypal.capture');
+
+        Route::post('/event/{event}/review/start', [EventController::class, 'startReview'])->name('event.review.start');
+        Route::post('/events/{event}/review', [EventController::class, 'submitReview'])->name('event.review');
+        Route::delete('/events/{event}/reviews/{user}', [EventController::class, 'destroyReview'])->name('event.destroyReview');
+
+        // Resultados de Decks
+        Route::post('/event/{eventId}/results', [TournamentResultController::class, 'store'])->name('tournament.results.store');
+        Route::post('/versus/{versusId}/results', [TournamentResultController::class, 'storeduel'])->name('versus.results.store');
+    });
+
     Route::get('/events/{event}', [EventController::class, 'show'])->name('events.show');
-    Route::get('/events/{event}/edit', [EventController::class, 'edit'])->name('events.edit');
-    Route::put('/events/{event}', [EventController::class, 'update'])->name('events.update');
-    Route::delete('/events/{event}', [EventController::class, 'destroy'])->name('events.destroy');
-
-    // Asistencia, Estados, Puntuaciones y Revisiones
-    Route::post('/events/{event}', [EventController::class, 'assist'])->name('events.assist');
-    Route::post('/events-add/{event}', [EventController::class, 'addAssist'])->name('events.addAssist');
-    Route::delete('/assist/{event}', [EventController::class, 'noassist'])->name('events.noassist');
-    Route::put('/events/{event}/{estado}/estado', [EventController::class, 'estadoTorneo'])->name('events.estado');
-    Route::put('/events/{event}/actualizar-status', [EventController::class, 'actualizarStatus'])->name('events.status');
-    Route::put('/events/{event}/update-video', [EventController::class, 'updateVideo'])->name('events.updateVideo');
-    Route::put('/events/{event}/updatePuestos', [EventController::class, 'updatePuestos'])->name('events.updatePuestos');
-    Route::put('/events/{event}/{mode}/actualizarPuntuaciones', [EventController::class, 'actualizarPuntuaciones'])->name('events.actualizarPuntuaciones');
-    Route::post('/events/{event}/paypal/order', [EventController::class, 'createEventPayPalOrder'])->middleware('auth')->name('events.paypal.order');
-    Route::post('/events/{event}/paypal/capture', [EventController::class, 'captureEventPayPalOrder'])->middleware('auth')->name('events.paypal.capture');
-
-    Route::post('/event/{event}/review/start', [EventController::class, 'startReview'])->name('event.review.start');
-    Route::post('/events/{event}/review', [EventController::class, 'submitReview'])->name('event.review');
-    Route::delete('/events/{event}/reviews/{user}', [EventController::class, 'destroyReview'])->name('event.destroyReview');
     Route::get('/events/{event}/participant/results', [EventController::class, 'getParticipantResults'])->name('events.getParticipantResults');
-
-    // Resultados de Decks y Estadísticas Globales
-    Route::post('/event/{eventId}/results', [TournamentResultController::class, 'store'])->name('tournament.results.store');
-    Route::post('/versus/{versusId}/results', [TournamentResultController::class, 'storeduel'])->name('versus.results.store');
 
     Route::get('/beyblade-database/beyblade-stats', [TournamentResultController::class, 'beybladeStats'])->name('inicio.stats');
     Route::get('/beyblade-database/stats', [TournamentResultController::class, 'beybladeStats'])->name('stats.index');

@@ -117,6 +117,8 @@ Route::get('/torneos/{eventId}/cuadro', [TournamentEngineController::class, 'sho
 Route::get('/api/torneos/{eventId}/clasificacion', [TournamentEngineController::class, 'getStandings']);
 Route::get('/api/torneos/{eventId}/cuadro/html', [TournamentEngineController::class, 'renderBracketHtml']);
 Route::get('/torneos/{eventId}/tv', [TournamentEngineController::class, 'showStadiumTv'])->name('torneo.tv');
+Route::get('/torneos/{eventId}/camara', [TournamentEngineController::class, 'showCameraMode'])->name('torneo.camera');
+Route::get('/api/torneos/{eventId}/camara/estado', [TournamentEngineController::class, 'getCameraState']);
 
 // Endpoints protegidos compartidos entre el Hub y la Web Principal
 Route::middleware('auth')->prefix('api')->group(function () {
@@ -163,6 +165,7 @@ Route::middleware('auth')->prefix('api')->group(function () {
     Route::post('/torneos/{eventId}/arena/realeatorizar', [TournamentEngineController::class, 'rerandomizeBracket']);
     Route::post('/torneos/{eventId}/arena/realeatorizar-suizo', [TournamentEngineController::class, 'rerandomizeSwiss']);
     Route::post('/torneos/{eventId}/arena/swap-grupos', [TournamentEngineController::class, 'swapSwissPlayers']);
+    Route::post('/torneos/{eventId}/camara/enfocar', [TournamentEngineController::class, 'setCameraFocusMatch']);
     Route::post('/torneos/{eventId}/finalizar', [TournamentEngineController::class, 'finalizeTournament']);
     Route::post('/torneos/duelo-rapido', [TournamentEngineController::class, 'createFastDuel']);
 
